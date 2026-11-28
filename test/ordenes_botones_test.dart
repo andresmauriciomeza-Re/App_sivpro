@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sivpro_app/admin/screens/purchases_screen.dart';
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/shared/medidas_accion.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
+import 'package:sivpro_app/theme/paleta_app.dart';
 
 import 'support/backend_falso.dart';
 
@@ -128,6 +130,15 @@ void main() {
               matching: find.byIcon(_iconos[nombre]!),
             );
             expect(tester.widget<Icon>(icono).semanticLabel, nombre);
+            // Ícono del tamaño del de Compras, sin fondo ni borde.
+            expect(tester.widget<Icon>(icono).size, MedidasAccion.icono);
+            final estilo = tester.widget<OutlinedButton>(_boton(nombre)).style!;
+            expect(estilo.side!.resolve({}), BorderSide.none);
+            // El gris de los demás íconos de acción (claro y oscuro).
+            expect(
+              estilo.foregroundColor!.resolve({}),
+              oscuro ? PaletaApp.secundarioOscuro : const Color(0xFF6E5A58),
+            );
           }
           // Alineados a la izquierda de la tarjeta.
           expect(

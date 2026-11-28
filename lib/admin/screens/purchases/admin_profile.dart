@@ -134,43 +134,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bottom: false,
         child: Column(
           children: [
-            _header(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mi Perfil',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(AppColors.ink),
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _header(),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mi Perfil',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(AppColors.ink),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'Tu información de contacto',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(AppColors.muted),
-                        fontSize: 13,
+                      Text(
+                        'Tu información de contacto',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(AppColors.muted),
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    _headerCard(),
-                    const SizedBox(height: 12),
-                    _fieldsCard(),
-                    const SizedBox(height: 12),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: ModoOscuroController.instance.interruptor,
-                      builder: (context, oscuro, _) => TarjetaModoOscuro(
-                        oscuro: oscuro,
-                        onChanged: ModoOscuroController.instance.alternar,
+                      const SizedBox(height: 14),
+                      _headerCard(),
+                      const SizedBox(height: 12),
+                      _fieldsCard(),
+                      const SizedBox(height: 12),
+                      ValueListenableBuilder<bool>(
+                        valueListenable:
+                            ModoOscuroController.instance.interruptor,
+                        builder: (context, oscuro, _) => TarjetaModoOscuro(
+                          oscuro: oscuro,
+                          onChanged: ModoOscuroController.instance.alternar,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    _actions(),
-                  ],
+                      const SizedBox(height: 14),
+                      _actions(),
+                    ],
+                  ),
                 ),
               ),
             ),

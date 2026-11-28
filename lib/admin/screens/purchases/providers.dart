@@ -76,39 +76,41 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _load(silent: true),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                  children: [
-                    Text(
-                      'Proveedores',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: () => _load(silent: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                    children: [
+                      Text(
+                        'Proveedores',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _loading
-                          ? 'Cargando proveedores...'
-                          : '${_providers.length} proveedores registrados',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-                        fontSize: 17,
+                      const SizedBox(height: 4),
+                      Text(
+                        _loading
+                            ? 'Cargando proveedores...'
+                            : '${_providers.length} proveedores registrados',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+                          fontSize: 17,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 28),
-                    AppSearchField(
-                      hint: 'Buscar por ID, nombre o email...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    ..._buildContent(filtered),
-                  ],
+                      const SizedBox(height: 28),
+                      AppSearchField(
+                        hint: 'Buscar por ID, nombre o email...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      ..._buildContent(filtered),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -345,14 +347,14 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen> {
 
   Widget _providerAction(IconData icon, VoidCallback onPressed) {
     return SizedBox(
-      width: 42,
-      height: 42,
+      width: MedidasAccion.zona,
+      height: MedidasAccion.zona,
       child: IconButton(
         padding: EdgeInsets.zero,
         onPressed: onPressed,
         icon: Icon(
           icon,
-          size: 25,
+          size: MedidasAccion.icono,
           color: context.pal.secundario(AppColors.cardIcon),
         ),
       ),

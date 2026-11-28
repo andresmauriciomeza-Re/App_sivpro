@@ -11,52 +11,58 @@ class ProductionModulesScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: getInitials(AuthService.instance.usuario?.nombre ?? ''),
-            ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  Text(
-                    'Gestión de Producción',
-                    style: GoogleFonts.montserrat(
-                      color: context.pal.texto(PurchasesScreen.ink),
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                    ),
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: getInitials(
+                    AuthService.instance.usuario?.nombre ?? '',
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Seleccione el módulo que desea gestionar.',
-                    style: GoogleFonts.poppins(
-                      color: context.pal.secundario(PurchasesScreen.muted),
-                      fontSize: 15,
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    Text(
+                      'Gestión de Producción',
+                      style: GoogleFonts.montserrat(
+                        color: context.pal.texto(PurchasesScreen.ink),
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  // Cada tarjeta exige su propio permiso de lectura.
-                  ...[
-                    if (Permisos.produccionOrdenes)
-                      _moduleCard(
-                        context,
-                        Icons.assignment_outlined,
-                        'Órdenes de producción',
-                        'Consultar, actualizar y cambiar estado de órdenes.',
-                        const _ProductionOrdersScreen(),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Seleccione el módulo que desea gestionar.',
+                      style: GoogleFonts.poppins(
+                        color: context.pal.secundario(PurchasesScreen.muted),
+                        fontSize: 15,
                       ),
-                    if (Permisos.produccionProductos)
-                      _moduleCard(
-                        context,
-                        Icons.inventory_2_outlined,
-                        'Productos',
-                        'Consultar y actualizar productos.',
-                        const _ProductManagementScreen(),
-                      ),
-                  ].expand((tarjeta) => [tarjeta, const SizedBox(height: 24)]),
-                ],
+                    ),
+                    const SizedBox(height: 24),
+                    // Cada tarjeta exige su propio permiso de lectura.
+                    ...[
+                      if (Permisos.produccionOrdenes)
+                        _moduleCard(
+                          context,
+                          Icons.assignment_outlined,
+                          'Órdenes de producción',
+                          'Consultar, actualizar y cambiar estado de órdenes.',
+                          const _ProductionOrdersScreen(),
+                        ),
+                      if (Permisos.produccionProductos)
+                        _moduleCard(
+                          context,
+                          Icons.inventory_2_outlined,
+                          'Productos',
+                          'Consultar y actualizar productos.',
+                          const _ProductManagementScreen(),
+                        ),
+                    ].expand(
+                      (tarjeta) => [tarjeta, const SizedBox(height: 24)],
+                    ),
+                  ],
+                ),
               ),
             ),
             _bottomNavigation(context),
@@ -180,59 +186,61 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadOrders,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-                  children: [
-                    Text(
-                      'Órdenes de producción',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: _loadOrders,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                    children: [
+                      Text(
+                        'Órdenes de producción',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      '${_orders.length} órdenes',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-                        fontSize: 17,
+                      Text(
+                        '${_orders.length} órdenes',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+                          fontSize: 17,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 26),
-                    AppSearchField(
-                      hint: 'Buscar por orden, tipo, cliente o producto...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(height: 26),
-                    if (_loading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (_errorMessage != null)
-                      _errorView(_errorMessage!, _loadOrders)
-                    else if (filtered.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(
-                            'No hay órdenes para mostrar.',
-                            style: GoogleFonts.poppins(
-                              color: context.pal.secundario(
-                                PurchasesScreen.muted,
+                      const SizedBox(height: 26),
+                      AppSearchField(
+                        hint: 'Buscar por orden, tipo, cliente o producto...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 26),
+                      if (_loading)
+                        const Center(child: CircularProgressIndicator())
+                      else if (_errorMessage != null)
+                        _errorView(_errorMessage!, _loadOrders)
+                      else if (filtered.isEmpty)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'No hay órdenes para mostrar.',
+                              style: GoogleFonts.poppins(
+                                color: context.pal.secundario(
+                                  PurchasesScreen.muted,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      )
-                    else
-                      for (final order in filtered) ...[
-                        _buildOrderCard(order),
-                        const SizedBox(height: 20),
-                      ],
-                  ],
+                        )
+                      else
+                        for (final order in filtered) ...[
+                          _buildOrderCard(order),
+                          const SizedBox(height: 20),
+                        ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -878,92 +886,96 @@ class _ProductionOrderDetailScreenState
       body: SafeArea(
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: getInitials(AuthService.instance.usuario?.nombre ?? ''),
-            ),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadDetail,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    Text(
-                      'Orden ${_order.id}',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Tipo: ${_order.tipoLabel}',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.all(30),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (_errorMessage != null)
-                      _errorView(_errorMessage!, () => _loadDetail())
-                    else ...[
-                      _detailRow('Estado', _order.estado),
-                      if (_order.tiempoPreparacionMin != null)
-                        _detailRow(
-                          'Tiempo de preparación',
-                          '${_order.tiempoPreparacionMin} min',
-                        ),
-                      _detailRow(
-                        'Fecha solicitada',
-                        _formatDate(_order.fechaSolicitada),
-                      ),
-                      if (_order.horaSolicitada != null)
-                        _detailRow('Hora solicitada', _order.horaSolicitada!),
-                      if (_order.fechaEntregaEstimada != null)
-                        _detailRow(
-                          'Entrega estimada',
-                          _formatDateTime(_order.fechaEntregaEstimada!),
-                        ),
-                      if (_order.ventaNumero != null)
-                        _detailRow('Pedido', _order.ventaNumero!),
-                      if (_order.cliente != null)
-                        _detailRow('Cliente', _order.cliente!),
-                      if (_order.observacion != null)
-                        _detailRow('Observación', _order.observacion!),
-                      if (_order.descripcionPreparacion != null)
-                        _detailRow(
-                          'Descripción de preparación',
-                          _order.descripcionPreparacion!,
-                        ),
-                      const SizedBox(height: 18),
-                      _OrderActions(
-                        order: _order,
-                        busy: _busy,
-                        onStart: () => _act(widget.onStart),
-                        onComplete: () => _act(widget.onComplete),
-                        onDarBaja: () => _act(widget.onDarBaja),
-                        onEdit: () => _act(widget.onEdit),
-                      ),
-                      const SizedBox(height: 18),
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: getInitials(
+                    AuthService.instance.usuario?.nombre ?? '',
+                  ),
+                ),
+                child: RefreshIndicator(
+                  onRefresh: _loadDetail,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
                       Text(
-                        'Líneas',
+                        'Orden ${_order.id}',
                         style: GoogleFonts.montserrat(
                           color: context.pal.texto(PurchasesScreen.ink),
-                          fontSize: 22,
+                          fontSize: 30,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      for (final line in _order.lineas) _lineCard(line),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Tipo: ${_order.tipoLabel}',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.all(30),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_errorMessage != null)
+                        _errorView(_errorMessage!, () => _loadDetail())
+                      else ...[
+                        _detailRow('Estado', _order.estado),
+                        if (_order.tiempoPreparacionMin != null)
+                          _detailRow(
+                            'Tiempo de preparación',
+                            '${_order.tiempoPreparacionMin} min',
+                          ),
+                        _detailRow(
+                          'Fecha solicitada',
+                          _formatDate(_order.fechaSolicitada),
+                        ),
+                        if (_order.horaSolicitada != null)
+                          _detailRow('Hora solicitada', _order.horaSolicitada!),
+                        if (_order.fechaEntregaEstimada != null)
+                          _detailRow(
+                            'Entrega estimada',
+                            _formatDateTime(_order.fechaEntregaEstimada!),
+                          ),
+                        if (_order.ventaNumero != null)
+                          _detailRow('Pedido', _order.ventaNumero!),
+                        if (_order.cliente != null)
+                          _detailRow('Cliente', _order.cliente!),
+                        if (_order.observacion != null)
+                          _detailRow('Observación', _order.observacion!),
+                        if (_order.descripcionPreparacion != null)
+                          _detailRow(
+                            'Descripción de preparación',
+                            _order.descripcionPreparacion!,
+                          ),
+                        const SizedBox(height: 18),
+                        _OrderActions(
+                          order: _order,
+                          busy: _busy,
+                          onStart: () => _act(widget.onStart),
+                          onComplete: () => _act(widget.onComplete),
+                          onDarBaja: () => _act(widget.onDarBaja),
+                          onEdit: () => _act(widget.onEdit),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Líneas',
+                          style: GoogleFonts.montserrat(
+                            color: context.pal.texto(PurchasesScreen.ink),
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        for (final line in _order.lineas) _lineCard(line),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1113,15 +1125,20 @@ class _OrderActions extends StatelessWidget {
     }
     return Tooltip(
       message: nombre,
-      child: OutlinedButton(
-        onPressed: busy ? null : alTocar,
-        style: OutlinedButton.styleFrom(
-          fixedSize: const Size.square(48),
-          minimumSize: const Size.square(48),
-          padding: EdgeInsets.zero,
-          shape: const CircleBorder(),
+      child: Builder(
+        builder: (context) => OutlinedButton(
+          onPressed: busy ? null : alTocar,
+          style: OutlinedButton.styleFrom(
+            fixedSize: const Size.square(MedidasAccion.zona),
+            minimumSize: const Size.square(MedidasAccion.zona),
+            padding: EdgeInsets.zero,
+            shape: const CircleBorder(),
+            // Sin fondo ni borde, y el gris de los demás íconos de acción.
+            side: BorderSide.none,
+            foregroundColor: context.pal.secundario(PurchasesScreen.muted),
+          ),
+          child: Icon(icono, size: MedidasAccion.icono, semanticLabel: nombre),
         ),
-        child: Icon(icono, size: 22, semanticLabel: nombre),
       ),
     );
   }

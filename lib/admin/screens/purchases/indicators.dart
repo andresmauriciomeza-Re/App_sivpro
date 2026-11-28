@@ -16,12 +16,16 @@ class IndicatorsScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: currentUserInitials(),
+            Expanded(
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: currentUserInitials(),
+                ),
+                child: const _IndicadoresContenido(titulo: 'Indicadores'),
+              ),
             ),
-            const Expanded(child: _IndicadoresContenido(titulo: 'Indicadores')),
             const ModuleBottomNav(selected: 0),
           ],
         ),

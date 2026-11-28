@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../auth/permisos.dart';
 import '../../shared/app_header.dart';
+import '../../shared/cuerpo_con_encabezado.dart';
 import '../../shared/initials.dart';
+import '../../shared/medidas_accion.dart';
 import '../../shared/mensaje_app.dart';
 import '../../theme/paleta_app.dart';
 import '../notificaciones/notificacion.dart';
@@ -144,102 +146,106 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: currentUserInitials(),
-              mostrarCampana: false,
-            ),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _repositorio.refrescar,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(17, 20, 17, 24),
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Notificaciones',
-                              maxLines: 1,
-                              style: GoogleFonts.montserrat(
-                                color: pal.texto(PurchasesScreen.ink),
-                                fontSize: 26,
-                                fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: currentUserInitials(),
+                  mostrarCampana: false,
+                ),
+                child: RefreshIndicator(
+                  onRefresh: _repositorio.refrescar,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(17, 20, 17, 24),
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Notificaciones',
+                                maxLines: 1,
+                                style: GoogleFonts.montserrat(
+                                  color: pal.texto(PurchasesScreen.ink),
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          tooltip: 'Marcar todas como leídas',
-                          constraints: _zonaTactil,
-                          color: pal.rojo(PurchasesScreen.red),
-                          icon: const Icon(Icons.done_all, size: 28),
-                          onPressed: sinLeer ? _marcarTodas : null,
-                        ),
-                        IconButton(
-                          tooltip: 'Eliminar todas las notificaciones',
-                          constraints: _zonaTactil,
-                          color: pal.rojo(PurchasesScreen.red),
-                          icon: const Icon(
-                            Icons.delete_sweep_outlined,
-                            size: 28,
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Marcar todas como leídas',
+                            constraints: _zonaTactil,
+                            color: pal.rojo(PurchasesScreen.red),
+                            icon: const Icon(Icons.done_all, size: 28),
+                            onPressed: sinLeer ? _marcarTodas : null,
                           ),
-                          onPressed: hayNotificaciones ? _eliminarTodas : null,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (lista == null)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (lista.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 48),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.notifications_none,
-                              size: 56,
-                              color: pal.atenuado(
-                                PurchasesScreen.muted.withValues(alpha: 0.5),
-                              ),
+                          IconButton(
+                            tooltip: 'Eliminar todas las notificaciones',
+                            constraints: _zonaTactil,
+                            color: pal.rojo(PurchasesScreen.red),
+                            icon: const Icon(
+                              Icons.delete_sweep_outlined,
+                              size: 28,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'No tienes notificaciones.',
-                              textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(
-                                color: pal.secundario(PurchasesScreen.muted),
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      for (final (i, n) in lista.indexed) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 1,
-                            color: pal.borde(const Color(0xFFE1D8D6)),
+                            onPressed: hayNotificaciones
+                                ? _eliminarTodas
+                                : null,
                           ),
-                        _FilaNotificacion(
-                          key: ValueKey(n.id),
-                          notificacion: n,
-                          ahora: ahora,
-                          alTocar: () => _abrir(n),
-                          alEliminar: () => _eliminar(n),
-                        ),
-                      ],
-                  ],
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (lista == null)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (lista.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.notifications_none,
+                                size: 56,
+                                color: pal.atenuado(
+                                  PurchasesScreen.muted.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No tienes notificaciones.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  color: pal.secundario(PurchasesScreen.muted),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        for (final (i, n) in lista.indexed) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              color: pal.borde(const Color(0xFFE1D8D6)),
+                            ),
+                          _FilaNotificacion(
+                            key: ValueKey(n.id),
+                            notificacion: n,
+                            ahora: ahora,
+                            alTocar: () => _abrir(n),
+                            alEliminar: () => _eliminar(n),
+                          ),
+                        ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -358,7 +364,7 @@ class _FilaNotificacion extends StatelessWidget {
           tooltip: 'Eliminar notificación',
           constraints: _zonaTactil,
           color: pal.secundario(PurchasesScreen.muted),
-          icon: const Icon(Icons.delete_outline, size: 26),
+          icon: const Icon(Icons.delete_outline, size: MedidasAccion.icono),
           onPressed: alEliminar,
         ),
       ],
