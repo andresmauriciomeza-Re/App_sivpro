@@ -39,12 +39,6 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
             : MedidasEncabezado.margen,
         right: MedidasEncabezado.margen,
       ),
-      decoration: BoxDecoration(
-        color: context.pal.tarjeta(AppColors.page),
-        border: Border(
-          bottom: BorderSide(color: context.pal.borde(AppColors.headerDivider)),
-        ),
-      ),
       child: Row(
         children: [
           if (onBack != null) ...[

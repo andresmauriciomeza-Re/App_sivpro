@@ -10,7 +10,9 @@ import '../../auth/permisos.dart';
 import '../../config/api_config.dart';
 import '../../network/api_exception.dart';
 import '../../shared/app_header.dart';
+import '../../shared/cuerpo_con_encabezado.dart';
 import '../../shared/initials.dart';
+import '../../shared/medidas_accion.dart';
 import '../../shared/mensaje_app.dart';
 import '../../shared/modo_oscuro_controller.dart';
 import '../../shared/modulos_moviles.dart';
@@ -151,70 +153,75 @@ class PurchasesScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Compras',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(ink),
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Compras',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(ink),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Seleccione un módulo para administrar',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(muted),
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    if (Permisos.comprasCompra) ...[
-                      ModuleCard(
-                        icon: Icons.shopping_bag_outlined,
-                        title: 'Compras',
-                        description: 'Consultar compras',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const PurchaseManagementScreen(),
-                          ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Seleccione un módulo para administrar',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(muted),
+                          fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: 24),
-                    ],
-                    if (Permisos.comprasInsumos) ...[
-                      ModuleCard(
-                        icon: Icons.inventory_2_outlined,
-                        title: 'Insumos',
-                        description:
-                            'Control de inventario, stock bajo y actualización de unidades.',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const _SupplyManagementScreen(),
+                      if (Permisos.comprasCompra) ...[
+                        ModuleCard(
+                          conOndas: true,
+                          icon: Icons.shopping_bag_outlined,
+                          title: 'Compras',
+                          description: 'Consultar compras',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const PurchaseManagementScreen(),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                    ],
-                    if (Permisos.comprasProveedores)
-                      ModuleCard(
-                        icon: Icons.local_shipping_outlined,
-                        title: 'Proveedores',
-                        description:
-                            'Directorio de contactos, estados e historial de distribuidores.',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const ProviderManagementScreen(),
+                        const SizedBox(height: 24),
+                      ],
+                      if (Permisos.comprasInsumos) ...[
+                        ModuleCard(
+                          conOndas: true,
+                          icon: Icons.inventory_2_outlined,
+                          title: 'Insumos',
+                          description:
+                              'Control de inventario, stock bajo y actualización de unidades.',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const _SupplyManagementScreen(),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                        const SizedBox(height: 24),
+                      ],
+                      if (Permisos.comprasProveedores)
+                        ModuleCard(
+                          conOndas: true,
+                          icon: Icons.local_shipping_outlined,
+                          title: 'Proveedores',
+                          description:
+                              'Directorio de contactos, estados e historial de distribuidores.',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const ProviderManagementScreen(),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

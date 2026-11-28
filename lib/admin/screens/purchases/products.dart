@@ -242,73 +242,75 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadProducts,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(23, 26, 23, 28),
-                  children: [
-                    Text(
-                      'Gestión Producto',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: _loadProducts,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(23, 26, 23, 28),
+                    children: [
+                      Text(
+                        'Gestión Producto',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${_products.length} productos registrados',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-                        fontSize: 16,
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_products.length} productos registrados',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+                          fontSize: 16,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 22),
-                    AppSearchField(
-                      hint: 'Buscar por ID, nombre o categoría...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(height: 26),
-                    if (_loading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (_errorMessage != null)
-                      Center(
-                        child: Column(
-                          children: [
-                            Text(
-                              _errorMessage!,
-                              textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(
-                                color: context.pal.rojo(PurchasesScreen.red),
+                      const SizedBox(height: 22),
+                      AppSearchField(
+                        hint: 'Buscar por ID, nombre o categoría...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 26),
+                      if (_loading)
+                        const Center(child: CircularProgressIndicator())
+                      else if (_errorMessage != null)
+                        Center(
+                          child: Column(
+                            children: [
+                              Text(
+                                _errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  color: context.pal.rojo(PurchasesScreen.red),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _loadProducts,
+                                child: const Text('Reintentar'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (filteredProducts.isEmpty)
+                        Center(
+                          child: Text(
+                            'No hay productos para mostrar.',
+                            style: GoogleFonts.poppins(
+                              color: context.pal.secundario(
+                                PurchasesScreen.muted,
                               ),
                             ),
-                            TextButton(
-                              onPressed: _loadProducts,
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (filteredProducts.isEmpty)
-                      Center(
-                        child: Text(
-                          'No hay productos para mostrar.',
-                          style: GoogleFonts.poppins(
-                            color: context.pal.secundario(
-                              PurchasesScreen.muted,
-                            ),
                           ),
-                        ),
-                      )
-                    else
-                      for (final product in filteredProducts) ...[
-                        _productCard(product),
-                        const SizedBox(height: 22),
-                      ],
-                  ],
+                        )
+                      else
+                        for (final product in filteredProducts) ...[
+                          _productCard(product),
+                          const SizedBox(height: 22),
+                        ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -508,7 +510,7 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
                 icon: Icon(
                   Icons.visibility_outlined,
                   color: context.pal.secundario(PurchasesScreen.muted),
-                  size: 29,
+                  size: MedidasAccion.icono,
                 ),
               ),
               // Sin Producción > Productos > Editar el producto es de solo lectura.
@@ -518,7 +520,7 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
                   icon: Icon(
                     Icons.edit_outlined,
                     color: context.pal.secundario(PurchasesScreen.muted),
-                    size: 29,
+                    size: MedidasAccion.icono,
                   ),
                 ),
             ],
@@ -710,219 +712,256 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _productAppHeader(context),
-            SizedBox(
-              height: 60,
-              child: Row(
-                children: [
-                  const SizedBox(width: 24),
-                  Text(
-                    'Detalle',
-                    style: GoogleFonts.montserrat(
-                      color: context.pal.texto(PurchasesScreen.ink),
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '—',
-                    style: GoogleFonts.poppins(
-                      color: context.pal.secundario(PurchasesScreen.muted),
-                      fontSize: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    product.id,
-                    style: GoogleFonts.poppins(
-                      color: context.pal.texto(PurchasesScreen.ink),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _loadDetail(showLoading: false),
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-                  // Misma tarjeta que Gestión Compras (radio, borde y sombra).
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: context.pal.tarjeta(PurchasesScreen.page),
-                      borderRadius: BorderRadius.circular(_radioTarjeta),
-                      border: Border.all(
-                        color: context.pal.borde(_bordeTarjeta),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.pal.sombra(Color(0x0A000000)),
-                          blurRadius: 3,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        _detailSection(
-                          'ID PRODUCTO',
-                          product.id,
-                          valueStyle: GoogleFonts.poppins(
-                            color: context.pal.texto(PurchasesScreen.ink),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        _detailSection(
-                          'NOMBRE',
-                          product.name,
-                          valueStyle: GoogleFonts.poppins(
-                            color: context.pal.texto(PurchasesScreen.ink),
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 170,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: _productImageFor(
-                                product,
-                                fit: BoxFit.cover,
-                              ),
+              child: CuerpoConEncabezado(
+                encabezado: _productAppHeader(context),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 60,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 24),
+                          Text(
+                            'Detalle',
+                            style: GoogleFonts.montserrat(
+                              color: context.pal.texto(PurchasesScreen.ink),
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
-                        _detailSection(
-                          'ID CATEGORÍA',
-                          '${product.idCategoria}  -  ${product.category}',
-                          icon: Icons.category_outlined,
-                          valueColor: context.pal.rojo(PurchasesScreen.red),
-                        ),
-                        _detailSection('TIPO', product.type),
-                        _detailSection(
-                          product.isPizza
-                              ? 'PRECIO POR PORCIÓN MEDIANA'
-                              : 'PRECIO UNITARIO',
-                          product.price > 0
-                              ? _formatPrice(product.price)
-                              : 'Sin precio',
-                          valueStyle: GoogleFonts.poppins(
-                            color: context.pal.rojo(PurchasesScreen.red),
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
+                          const SizedBox(width: 10),
+                          Text(
+                            '—',
+                            style: GoogleFonts.poppins(
+                              color: context.pal.secundario(
+                                PurchasesScreen.muted,
+                              ),
+                              fontSize: 19,
+                            ),
                           ),
-                          backgroundColor: context.pal.campo(Color(0xFFF9F5F4)),
-                        ),
-                        if (product.largePrice != null)
-                          _detailSection(
-                            'PRECIO POR PORCIÓN GRANDE',
-                            product.largePrice! > 0
-                                ? _formatPrice(product.largePrice!)
-                                : 'Sin precio',
+                          const SizedBox(width: 10),
+                          Text(
+                            product.id,
+                            style: GoogleFonts.poppins(
+                              color: context.pal.texto(PurchasesScreen.ink),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        _detailSection('ESTADO', product.estado),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: _detailValueColumn(
-                                  'UNIDAD DE VENTA',
-                                  product.unit,
-                                  GoogleFonts.poppins(
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: () => _loadDetail(showLoading: false),
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                          // Misma tarjeta que Gestión Compras (radio, borde y sombra).
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: context.pal.tarjeta(PurchasesScreen.page),
+                              borderRadius: BorderRadius.circular(
+                                _radioTarjeta,
+                              ),
+                              border: Border.all(
+                                color: context.pal.borde(_bordeTarjeta),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: context.pal.sombra(Color(0x0A000000)),
+                                  blurRadius: 3,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                _detailSection(
+                                  'ID PRODUCTO',
+                                  product.id,
+                                  valueStyle: GoogleFonts.poppins(
                                     color: context.pal.texto(
                                       PurchasesScreen.ink,
                                     ),
                                     fontSize: 15,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ),
-                              _detailValueColumn(
-                                product.isPizza ? 'STOCK EN PARTES' : 'STOCK',
-                                product.isPizza
-                                    ? '${product.stockParts ?? '—'}'
-                                    : '${product.stock ?? '—'} ${product.unit}',
-                                GoogleFonts.poppins(
-                                  color: context.pal.texto(PurchasesScreen.ink),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                _detailSection(
+                                  'NOMBRE',
+                                  product.name,
+                                  valueStyle: GoogleFonts.poppins(
+                                    color: context.pal.texto(
+                                      PurchasesScreen.ink,
+                                    ),
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                valueBackground: context.pal.campo(
-                                  Color(0xFFE9E7E6),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        _divisor(),
-                        if (product.isPizza) ...[
-                          _detailSection(
-                            'PIZZAS DISPONIBLES MEDIANA',
-                            '${product.availableMedium ?? '—'}',
-                          ),
-                          _detailSection(
-                            'PIZZAS DISPONIBLES GRANDE',
-                            '${product.availableLarge ?? '—'}',
-                          ),
-                          _detailSection(
-                            'CONVERSIÓN DE PIZZA',
-                            '1 pizza = 24 partes · Mediana: 3 partes, 8 porciones · Grande: 4 partes, 6 porciones',
-                          ),
-                        ],
-                        if (product.type == 'Reventa') ...[
-                          _detailSection(
-                            'CONTENIDO',
-                            '${product.content ?? '—'} ${product.contentUnit ?? ''}',
-                          ),
-                          _detailSection(
-                            'UNIDAD DE COMPRA',
-                            product.purchaseUnit ?? '—',
-                          ),
-                          _detailSection(
-                            'UNIDADES POR EMPAQUE',
-                            '${product.unitsPerPackage ?? '—'}',
-                          ),
-                        ],
-                        if (_loadingDetail)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: CircularProgressIndicator(),
-                          )
-                        else if (_detailError != null)
-                          Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              children: [
-                                Text(
-                                  _detailError!,
-                                  style: GoogleFonts.poppins(
-                                    color: context.pal.rojo(
-                                      PurchasesScreen.red,
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    14,
+                                    20,
+                                    14,
+                                  ),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    height: 170,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: _productImageFor(
+                                        product,
+                                        fit: BoxFit.cover,
+                                      ),
                                     ),
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: _loadDetail,
-                                  child: const Text('Reintentar'),
+                                _detailSection(
+                                  'ID CATEGORÍA',
+                                  '${product.idCategoria}  -  ${product.category}',
+                                  icon: Icons.category_outlined,
+                                  valueColor: context.pal.rojo(
+                                    PurchasesScreen.red,
+                                  ),
                                 ),
+                                _detailSection('TIPO', product.type),
+                                _detailSection(
+                                  product.isPizza
+                                      ? 'PRECIO POR PORCIÓN MEDIANA'
+                                      : 'PRECIO UNITARIO',
+                                  product.price > 0
+                                      ? _formatPrice(product.price)
+                                      : 'Sin precio',
+                                  valueStyle: GoogleFonts.poppins(
+                                    color: context.pal.rojo(
+                                      PurchasesScreen.red,
+                                    ),
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  backgroundColor: context.pal.campo(
+                                    Color(0xFFF9F5F4),
+                                  ),
+                                ),
+                                if (product.largePrice != null)
+                                  _detailSection(
+                                    'PRECIO POR PORCIÓN GRANDE',
+                                    product.largePrice! > 0
+                                        ? _formatPrice(product.largePrice!)
+                                        : 'Sin precio',
+                                  ),
+                                _detailSection('ESTADO', product.estado),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    14,
+                                    20,
+                                    14,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _detailValueColumn(
+                                          'UNIDAD DE VENTA',
+                                          product.unit,
+                                          GoogleFonts.poppins(
+                                            color: context.pal.texto(
+                                              PurchasesScreen.ink,
+                                            ),
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                      ),
+                                      _detailValueColumn(
+                                        product.isPizza
+                                            ? 'STOCK EN PARTES'
+                                            : 'STOCK',
+                                        product.isPizza
+                                            ? '${product.stockParts ?? '—'}'
+                                            : '${product.stock ?? '—'} ${product.unit}',
+                                        GoogleFonts.poppins(
+                                          color: context.pal.texto(
+                                            PurchasesScreen.ink,
+                                          ),
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        valueBackground: context.pal.campo(
+                                          Color(0xFFE9E7E6),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                _divisor(),
+                                if (product.isPizza) ...[
+                                  _detailSection(
+                                    'PIZZAS DISPONIBLES MEDIANA',
+                                    '${product.availableMedium ?? '—'}',
+                                  ),
+                                  _detailSection(
+                                    'PIZZAS DISPONIBLES GRANDE',
+                                    '${product.availableLarge ?? '—'}',
+                                  ),
+                                  _detailSection(
+                                    'CONVERSIÓN DE PIZZA',
+                                    '1 pizza = 24 partes · Mediana: 3 partes, 8 porciones · Grande: 4 partes, 6 porciones',
+                                  ),
+                                ],
+                                if (product.type == 'Reventa') ...[
+                                  _detailSection(
+                                    'CONTENIDO',
+                                    '${product.content ?? '—'} ${product.contentUnit ?? ''}',
+                                  ),
+                                  _detailSection(
+                                    'UNIDAD DE COMPRA',
+                                    product.purchaseUnit ?? '—',
+                                  ),
+                                  _detailSection(
+                                    'UNIDADES POR EMPAQUE',
+                                    '${product.unitsPerPackage ?? '—'}',
+                                  ),
+                                ],
+                                if (_loadingDetail)
+                                  const Padding(
+                                    padding: EdgeInsets.all(24),
+                                    child: CircularProgressIndicator(),
+                                  )
+                                else if (_detailError != null)
+                                  Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          _detailError!,
+                                          style: GoogleFonts.poppins(
+                                            color: context.pal.rojo(
+                                              PurchasesScreen.red,
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton(
+                                          onPressed: _loadDetail,
+                                          child: const Text('Reintentar'),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                else
+                                  _buildFichaTecnica(_ficha),
                               ],
                             ),
-                          )
-                        else
-                          _buildFichaTecnica(_ficha),
-                      ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -1284,238 +1323,254 @@ class _ProductEditScreenState extends State<_ProductEditScreen> {
         bottom: false,
         child: Column(
           children: [
-            _productAppHeader(context),
-            _buildEditTitleHeader(),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(28, 28, 28, 28),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(27, 28, 27, 28),
-                  decoration: BoxDecoration(
-                    color: context.pal.tarjeta(PurchasesScreen.page),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: context.pal.borde(Color(0xFFE0D9D7)),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.pal.sombra(Color(0x12000000)),
-                        blurRadius: 8,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _fieldLabel('Nombre'),
-                      _textField(
-                        _nameController,
-                        errorText: _errores['nombre'],
-                      ),
-                      const SizedBox(height: 22),
-                      _fieldLabel('Tipo'),
-                      Text(widget.product.type),
-                      const SizedBox(height: 22),
-                      _fieldLabel('Imagen'),
-                      _textField(
-                        _imageUrlController,
-                        hintText: 'Imagen',
-                        errorText: _errores['imagen'],
-                      ),
-                      const SizedBox(height: 18),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 150,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: _productImageFor(
-                            widget.product,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      _fieldLabel('Categoría'),
-                      if (_loadingCategories)
-                        const Center(child: CircularProgressIndicator())
-                      else if (_categoryError != null)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _categoryError!,
-                              style: TextStyle(
-                                color: context.pal.rojo(PurchasesScreen.red),
-                              ),
+              child: CuerpoConEncabezado(
+                encabezado: _productAppHeader(context),
+                child: Column(
+                  children: [
+                    _buildEditTitleHeader(),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(28, 28, 28, 28),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(27, 28, 27, 28),
+                          decoration: BoxDecoration(
+                            color: context.pal.tarjeta(PurchasesScreen.page),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: context.pal.borde(Color(0xFFE0D9D7)),
                             ),
-                            TextButton(
-                              onPressed: _loadCategories,
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
-                        )
-                      else if (_categories.any(
-                        (item) => item.idCategoria.toString() == _category,
-                      ))
-                        DropdownButtonFormField<String>(
-                          initialValue: _category,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            errorText: _errores['id_categoria'],
+                            boxShadow: [
+                              BoxShadow(
+                                color: context.pal.sombra(Color(0x12000000)),
+                                blurRadius: 8,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
                           ),
-                          items: _categories
-                              .map(
-                                (item) => DropdownMenuItem(
-                                  value: item.idCategoria.toString(),
-                                  child: Text(item.nombre),
-                                ),
-                              )
-                              .toList(growable: false),
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _category = value);
-                            }
-                          },
-                        )
-                      else
-                        Text(widget.product.category),
-                      const SizedBox(height: 22),
-                      _fieldLabel('Unidad de venta'),
-                      if (widget.product.type == 'Reventa')
-                        Text(widget.product.unit)
-                      else
-                        _textField(
-                          _unitController,
-                          errorText: _errores['unidad_venta'],
-                        ),
-                      if (widget.product.type == 'Elaborado') ...[
-                        const SizedBox(height: 22),
-                        _fieldLabel(
-                          widget.product.isPizza
-                              ? 'Precio por porción Mediana (COP)'
-                              : 'Precio de venta (COP)',
-                        ),
-                        _textField(
-                          _priceController,
-                          keyboardType: TextInputType.number,
-                          errorText: _errores['precio_venta'],
-                        ),
-                        if (widget.product.isPizza) ...[
-                          const SizedBox(height: 22),
-                          _fieldLabel('Precio por porción Grande (COP)'),
-                          _textField(
-                            _largePriceController,
-                            keyboardType: TextInputType.number,
-                            errorText: _errores['precio_grande'],
-                          ),
-                        ],
-                      ],
-                      if (widget.product.type == 'Reventa') ...[
-                        const SizedBox(height: 22),
-                        _fieldLabel('Contenido'),
-                        _textField(
-                          _contentController,
-                          keyboardType: TextInputType.number,
-                          errorText: _errores['contenido'],
-                        ),
-                        const SizedBox(height: 22),
-                        _fieldLabel('Unidad del contenido'),
-                        _dropdownField(
-                          value: _contentUnit,
-                          items: unidadesContenidoProducto,
-                          errorText: _errores['contenido_unidad'],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _contentUnit = value);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 22),
-                        _fieldLabel('Unidad de compra'),
-                        _dropdownField(
-                          value: _purchaseUnit,
-                          items: unidadesCompraProducto,
-                          errorText: _errores['unidad_compra'],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _purchaseUnit = value);
-                            }
-                          },
-                        ),
-                        if (_purchaseUnit != null &&
-                            _purchaseUnit != 'und') ...[
-                          const SizedBox(height: 22),
-                          _fieldLabel('Unidades por empaque'),
-                          _textField(
-                            _unitsPerPackageController,
-                            keyboardType: TextInputType.number,
-                            errorText: _errores['unidades_por_empaque'],
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: 34),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: context.pal.rojo(
-                                  PurchasesScreen.red,
-                                ),
-                                side: BorderSide(
-                                  color: context.pal.rojo(PurchasesScreen.red),
-                                  width: 1.5,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 17,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _fieldLabel('Nombre'),
+                              _textField(
+                                _nameController,
+                                errorText: _errores['nombre'],
+                              ),
+                              const SizedBox(height: 22),
+                              _fieldLabel('Tipo'),
+                              Text(widget.product.type),
+                              const SizedBox(height: 22),
+                              _fieldLabel('Imagen'),
+                              _textField(
+                                _imageUrlController,
+                                hintText: 'Imagen',
+                                errorText: _errores['imagen'],
+                              ),
+                              const SizedBox(height: 18),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 150,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: _productImageFor(
+                                    widget.product,
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                'Cancelar',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 18),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _saving ? null : _saveProduct,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: context.pal.rojoBoton(
-                                  PurchasesScreen.red,
-                                ),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 17,
-                                ),
-                              ),
-                              child: _saving
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(
-                                      'Guardar',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
+                              const SizedBox(height: 24),
+                              _fieldLabel('Categoría'),
+                              if (_loadingCategories)
+                                const Center(child: CircularProgressIndicator())
+                              else if (_categoryError != null)
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _categoryError!,
+                                      style: TextStyle(
+                                        color: context.pal.rojo(
+                                          PurchasesScreen.red,
+                                        ),
                                       ),
                                     ),
-                            ),
+                                    TextButton(
+                                      onPressed: _loadCategories,
+                                      child: const Text('Reintentar'),
+                                    ),
+                                  ],
+                                )
+                              else if (_categories.any(
+                                (item) =>
+                                    item.idCategoria.toString() == _category,
+                              ))
+                                DropdownButtonFormField<String>(
+                                  initialValue: _category,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    errorText: _errores['id_categoria'],
+                                  ),
+                                  items: _categories
+                                      .map(
+                                        (item) => DropdownMenuItem(
+                                          value: item.idCategoria.toString(),
+                                          child: Text(item.nombre),
+                                        ),
+                                      )
+                                      .toList(growable: false),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => _category = value);
+                                    }
+                                  },
+                                )
+                              else
+                                Text(widget.product.category),
+                              const SizedBox(height: 22),
+                              _fieldLabel('Unidad de venta'),
+                              if (widget.product.type == 'Reventa')
+                                Text(widget.product.unit)
+                              else
+                                _textField(
+                                  _unitController,
+                                  errorText: _errores['unidad_venta'],
+                                ),
+                              if (widget.product.type == 'Elaborado') ...[
+                                const SizedBox(height: 22),
+                                _fieldLabel(
+                                  widget.product.isPizza
+                                      ? 'Precio por porción Mediana (COP)'
+                                      : 'Precio de venta (COP)',
+                                ),
+                                _textField(
+                                  _priceController,
+                                  keyboardType: TextInputType.number,
+                                  errorText: _errores['precio_venta'],
+                                ),
+                                if (widget.product.isPizza) ...[
+                                  const SizedBox(height: 22),
+                                  _fieldLabel(
+                                    'Precio por porción Grande (COP)',
+                                  ),
+                                  _textField(
+                                    _largePriceController,
+                                    keyboardType: TextInputType.number,
+                                    errorText: _errores['precio_grande'],
+                                  ),
+                                ],
+                              ],
+                              if (widget.product.type == 'Reventa') ...[
+                                const SizedBox(height: 22),
+                                _fieldLabel('Contenido'),
+                                _textField(
+                                  _contentController,
+                                  keyboardType: TextInputType.number,
+                                  errorText: _errores['contenido'],
+                                ),
+                                const SizedBox(height: 22),
+                                _fieldLabel('Unidad del contenido'),
+                                _dropdownField(
+                                  value: _contentUnit,
+                                  items: unidadesContenidoProducto,
+                                  errorText: _errores['contenido_unidad'],
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => _contentUnit = value);
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 22),
+                                _fieldLabel('Unidad de compra'),
+                                _dropdownField(
+                                  value: _purchaseUnit,
+                                  items: unidadesCompraProducto,
+                                  errorText: _errores['unidad_compra'],
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => _purchaseUnit = value);
+                                    }
+                                  },
+                                ),
+                                if (_purchaseUnit != null &&
+                                    _purchaseUnit != 'und') ...[
+                                  const SizedBox(height: 22),
+                                  _fieldLabel('Unidades por empaque'),
+                                  _textField(
+                                    _unitsPerPackageController,
+                                    keyboardType: TextInputType.number,
+                                    errorText: _errores['unidades_por_empaque'],
+                                  ),
+                                ],
+                              ],
+                              const SizedBox(height: 34),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () =>
+                                          Navigator.of(context).pop(),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: context.pal.rojo(
+                                          PurchasesScreen.red,
+                                        ),
+                                        side: BorderSide(
+                                          color: context.pal.rojo(
+                                            PurchasesScreen.red,
+                                          ),
+                                          width: 1.5,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 17,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Cancelar',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: _saving ? null : _saveProduct,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: context.pal.rojoBoton(
+                                          PurchasesScreen.red,
+                                        ),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 17,
+                                        ),
+                                      ),
+                                      child: _saving
+                                          ? const SizedBox(
+                                              width: 22,
+                                              height: 22,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : Text(
+                                              'Guardar',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

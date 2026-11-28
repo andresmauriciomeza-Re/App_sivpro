@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sivpro_app/admin/widgets/module_card.dart';
+import 'package:sivpro_app/theme/app_colors.dart';
+import 'package:sivpro_app/theme/app_theme.dart';
 
 const _produccion = [
   (
@@ -86,6 +88,150 @@ void main() {
       tester.getSize(find.byType(ModuleCard)).height,
       ModuleCard.altoMinimo,
     );
+  });
+
+  group('variante con ondas (pantalla Compras)', () {
+    const tarjetas = [
+      (Icons.shopping_bag_outlined, 'Compras', 'Consultar compras'),
+      (
+        Icons.inventory_2_outlined,
+        'Insumos',
+        'Control de inventario, stock bajo y actualización de unidades.',
+      ),
+      (
+        Icons.local_shipping_outlined,
+        'Proveedores',
+        'Directorio de contactos, estados e historial de distribuidores.',
+      ),
+    ];
+
+    final ondas = find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter?.runtimeType.toString() == '_OndasPainter',
+    );
+
+    Future<void> montar(
+      WidgetTester tester, {
+      required List<Widget> hijos,
+      double ancho = 412,
+      double letra = 1,
+      ThemeData? tema,
+    }) async {
+      tester.view.physicalSize = Size(ancho, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tema ?? AppTheme.claro,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(letra)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: ListView(padding: const EdgeInsets.all(20), children: hijos),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    List<Widget> deCompras(void Function(String) alTocar) => [
+      for (final (icono, titulo, descripcion) in tarjetas)
+        ModuleCard(
+          conOndas: true,
+          icon: icono,
+          title: titulo,
+          description: descripcion,
+          onTap: () => alTocar(titulo),
+        ),
+    ];
+
+    testWidgets('decoración, barra y flecha; el mismo ícono y texto; tocar '
+        'la tarjeta o la flecha hace lo mismo', (tester) async {
+      final tocadas = <String>[];
+      await montar(tester, hijos: deCompras(tocadas.add));
+      expect(ondas, findsNWidgets(3));
+      expect(find.byIcon(Icons.arrow_forward), findsNWidgets(3));
+      for (final (icono, titulo, descripcion) in tarjetas) {
+        expect(find.byIcon(icono), findsOneWidget);
+        expect(find.text(titulo), findsOneWidget);
+        expect(find.text(descripcion), findsOneWidget);
+      }
+      final barra = find.byKey(const ValueKey('barra-titulo')).first;
+      expect(tester.getSize(barra).width, 4);
+      expect(
+        (tester.widget<Container>(barra).decoration! as BoxDecoration).color,
+        AppColors.red,
+      );
+      // La barra va a la izquierda del título; la flecha, abajo al centro.
+      expect(
+        tester.getTopRight(barra).dx,
+        lessThan(tester.getTopLeft(find.text('Compras')).dx),
+      );
+      final flecha = tester.getCenter(find.byIcon(Icons.arrow_forward).first);
+      final tarjeta = tester.getRect(find.byType(ModuleCard).first);
+      expect(flecha.dx, closeTo(tarjeta.center.dx, 1));
+      expect(flecha.dy, greaterThan(tarjeta.bottom - 60));
+
+      await tester.tap(find.text('Insumos'));
+      await tester.tap(find.byIcon(Icons.arrow_forward).last);
+      expect(tocadas, ['Insumos', 'Proveedores']);
+    });
+
+    testWidgets('un solo botón con su nombre para el lector de pantalla', (
+      tester,
+    ) async {
+      final semantica = tester.ensureSemantics();
+      await montar(tester, hijos: deCompras((_) {}));
+      final nodo = find.bySemanticsLabel('Compras. Consultar compras');
+      expect(nodo, findsOneWidget);
+      expect(
+        tester.getSemantics(nodo),
+        matchesSemantics(
+          label: 'Compras. Consultar compras',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      semantica.dispose();
+    });
+
+    testWidgets('sin la variante, la tarjeta sigue como antes', (tester) async {
+      await montar(
+        tester,
+        hijos: const [
+          ModuleCard(
+            icon: Icons.factory_outlined,
+            title: 'Producción',
+            description: 'Órdenes de producción y productos.',
+          ),
+        ],
+      );
+      expect(ondas, findsNothing);
+      expect(find.byIcon(Icons.arrow_forward), findsNothing);
+    });
+
+    for (final ancho in [320.0, 360.0]) {
+      for (final (nombre, tema) in [
+        ('claro', AppTheme.claro),
+        ('oscuro', AppTheme.oscuro),
+      ]) {
+        testWidgets('sin desborde a ${ancho.toInt()} dp, letra 130 %, '
+            '$nombre', (tester) async {
+          await montar(
+            tester,
+            hijos: deCompras((_) {}),
+            ancho: ancho,
+            letra: 1.3,
+            tema: tema,
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   });
 
   for (final escala in [1.0, 1.3]) {

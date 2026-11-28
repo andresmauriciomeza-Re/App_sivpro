@@ -86,62 +86,64 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _load(silent: true),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(17, 20, 17, 24),
-                  children: [
-                    Text(
-                      'Insumos',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: () => _load(silent: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(17, 20, 17, 24),
+                    children: [
+                      Text(
+                        'Insumos',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _summaryChip(
-                            '${_supplies.length}',
-                            'Total insumos',
-                            context.pal.borde(Color(0xFFE8C7C4)),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _summaryChip(
+                              '${_supplies.length}',
+                              'Total insumos',
+                              context.pal.borde(Color(0xFFE8C7C4)),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _summaryChip(
-                            '$lowCount',
-                            'Bajo mínimo',
-                            context.pal.avisoFondo(Color(0xFFF5D9A5)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryChip(
+                              '$lowCount',
+                              'Bajo mínimo',
+                              context.pal.avisoFondo(Color(0xFFF5D9A5)),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _summaryChip(
-                            '$emptyCount',
-                            'Agotados',
-                            context.pal.errorFondo(Color(0xFFF4C8CF)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _summaryChip(
+                              '$emptyCount',
+                              'Agotados',
+                              context.pal.errorFondo(Color(0xFFF4C8CF)),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    AppSearchField(
-                      hint: 'Buscar por código, nombre o categoría...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildFilters(),
-                    const SizedBox(height: 14),
-                    const _StockBarLegend(),
-                    const SizedBox(height: 16),
-                    ..._buildContent(filteredSupplies),
-                  ],
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      AppSearchField(
+                        hint: 'Buscar por código, nombre o categoría...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFilters(),
+                      const SizedBox(height: 14),
+                      const _StockBarLegend(),
+                      const SizedBox(height: 16),
+                      ..._buildContent(filteredSupplies),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -494,37 +496,66 @@ class _SupplyLevelBadge extends StatelessWidget {
   }
 }
 
-/// Barra de existencias: relleno = stock actual sobre el máximo; la marca
-/// vertical indica el stock mínimo.
+/// Barra de existencias; la raya vertical indica el stock mínimo.
+///
+/// Escala: de 0 al máximo si es mayor que el mínimo; si no (0 o sin definir),
+/// de 0 al doble del mínimo, con la raya en la mitad. El relleno no pasa del
+/// 100 %. Sin mínimo no hay raya.
 class _StockBar extends StatelessWidget {
   const _StockBar({required this.supply, required this.level});
 
   final Insumo supply;
   final _SupplyLevel level;
 
+  static const double _anchoRaya = 3;
+
+  /// Sobresale 5 px arriba y abajo de la barra de 8.
+  static const double _altoRaya = 18;
+
+  /// Distancia del extremo del relleno al centro de la raya, para que se vea
+  /// de qué lado queda aunque el stock esté pegado al mínimo.
+  static const double _separacion = _anchoRaya / 2 + 2;
+
   @override
   Widget build(BuildContext context) {
-    final maximo = supply.stockMaximo > 0
+    final stock = supply.stockActual;
+    final minimo = supply.stockMinimo;
+    final escala = supply.stockMaximo > minimo
         ? supply.stockMaximo
-        : [
-            supply.stockActual,
-            supply.stockMinimo,
-            1.0,
-          ].reduce((a, b) => a > b ? a : b);
-    final fill = (supply.stockActual / maximo).clamp(0.0, 1.0);
-    final minMark = (supply.stockMinimo / maximo).clamp(0.0, 1.0);
-    final unidad = supply.unidadMedida.isEmpty ? '' : ' ${supply.unidadMedida}';
+        : minimo * 2;
+    final proporcion = escala > 0
+        ? (stock / escala).clamp(0.0, 1.0)
+        : (stock > 0 ? 1.0 : 0.0);
+    final marca = minimo > 0 ? (minimo / escala).clamp(0.0, 1.0) : null;
+    final estado = switch (level) {
+      _SupplyLevel.empty => 'agotado',
+      _SupplyLevel.low => 'bajo el mínimo',
+      _SupplyLevel.ok => 'sobre el mínimo',
+      _SupplyLevel.over => 'sobre el máximo',
+    };
+    String conComa(double v) => _formatAmount(v).replaceAll('.', ',');
     return Semantics(
       container: true,
-      label:
-          'Stock actual ${_formatAmount(supply.stockActual)}$unidad, '
-          'mínimo ${_formatAmount(supply.stockMinimo)}$unidad',
+      label: 'Stock ${conComa(stock)} de mínimo ${conComa(minimo)}: $estado',
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
+          var relleno = width * proporcion;
+          if (marca != null && relleno > 0) {
+            // "Bajo mínimo" no alcanza la raya; por encima, la pasa.
+            final tope =
+                (width * marca +
+                        (supply.bajoMinimo ? -_separacion : _separacion))
+                    .clamp(0.0, width);
+            if (supply.bajoMinimo ? relleno > tope : relleno < tope) {
+              relleno = tope;
+            }
+          }
           return SizedBox(
             height: 12,
             child: Stack(
+              // La raya sobresale sin agrandar la tarjeta.
+              clipBehavior: Clip.none,
               alignment: Alignment.centerLeft,
               children: [
                 Container(
@@ -535,17 +566,26 @@ class _StockBar extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  width: width * fill,
+                  key: const ValueKey('relleno-stock'),
+                  width: relleno,
                   height: 8,
                   decoration: BoxDecoration(
                     color: level.colorEn(context.pal),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                Positioned(
-                  left: (width * minMark - 1).clamp(0.0, width - 2),
-                  child: const _MinimumMark(),
-                ),
+                if (marca != null)
+                  Positioned(
+                    left: (width * marca - _anchoRaya / 2).clamp(
+                      0.0,
+                      width - _anchoRaya,
+                    ),
+                    top: (12 - _altoRaya) / 2,
+                    child: const _MinimumMark(
+                      ancho: _anchoRaya,
+                      alto: _altoRaya,
+                    ),
+                  ),
               ],
             ),
           );
@@ -557,12 +597,15 @@ class _StockBar extends StatelessWidget {
 
 /// Raya vertical del stock mínimo (en la barra y en su leyenda).
 class _MinimumMark extends StatelessWidget {
-  const _MinimumMark();
+  const _MinimumMark({this.ancho = 2, this.alto = 12});
+
+  final double ancho;
+  final double alto;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 2,
-    height: 12,
+    width: ancho,
+    height: alto,
     color: context.pal.texto(PurchasesScreen.ink),
   );
 }
@@ -676,145 +719,161 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
-            if (_loading) const LinearProgressIndicator(minHeight: 2),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
-                  decoration: BoxDecoration(
-                    color: context.pal.tarjeta(PurchasesScreen.page),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: context.pal.borde(Color(0xFFE1D8D6)),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.pal.sombra(Color(0x0A000000)),
-                        blurRadius: 3,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // La etiqueta de nivel baja a otra línea si no cabe.
-                      SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 12,
-                          runSpacing: 4,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Detalle',
-                                  style: GoogleFonts.montserrat(
-                                    color: context.pal.texto(
-                                      PurchasesScreen.ink,
-                                    ),
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Flexible(
-                                  child: Text(
-                                    s.codigo,
-                                    style: GoogleFonts.poppins(
-                                      color: context.pal.secundario(
-                                        PurchasesScreen.muted,
-                                      ),
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ),
-                              ],
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: Column(
+                  children: [
+                    if (_loading) const LinearProgressIndicator(minHeight: 2),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+                          decoration: BoxDecoration(
+                            color: context.pal.tarjeta(PurchasesScreen.page),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: context.pal.borde(Color(0xFFE1D8D6)),
                             ),
-                            _SupplyLevelBadge(level: level),
-                          ],
-                        ),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _error!,
-                                style: GoogleFonts.poppins(
-                                  color: context.pal.rojo(PurchasesScreen.red),
-                                  fontSize: 13,
+                            boxShadow: [
+                              BoxShadow(
+                                color: context.pal.sombra(Color(0x0A000000)),
+                                blurRadius: 3,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // La etiqueta de nivel baja a otra línea si no cabe.
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 12,
+                                  runSpacing: 4,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Detalle',
+                                          style: GoogleFonts.montserrat(
+                                            color: context.pal.texto(
+                                              PurchasesScreen.ink,
+                                            ),
+                                            fontSize: 32,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Flexible(
+                                          child: Text(
+                                            s.codigo,
+                                            style: GoogleFonts.poppins(
+                                              color: context.pal.secundario(
+                                                PurchasesScreen.muted,
+                                              ),
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _SupplyLevelBadge(level: level),
+                                  ],
                                 ),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: _refresh,
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
+                              if (_error != null) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _error!,
+                                        style: GoogleFonts.poppins(
+                                          color: context.pal.rojo(
+                                            PurchasesScreen.red,
+                                          ),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _refresh,
+                                      child: const Text('Reintentar'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+                              _StockBar(supply: s, level: level),
+                              const SizedBox(height: 8),
+                              const _StockBarLegend(),
+                              const SizedBox(height: 4),
+                              _supplyDetailRow('Código', s.codigo, mono: true),
+                              _supplyDetailRow('Nombre', s.nombre),
+                              _supplyDetailRow(
+                                'Categoría',
+                                s.categoriaNombre ?? '—',
+                              ),
+                              _supplyDetailRow('Tipo', s.tipo),
+                              _supplyDetailRow(
+                                'Estado',
+                                s.estado ? 'Activo' : 'Inactivo',
+                              ),
+                              _supplyDetailRow('Unidad de medida', unidad),
+                              if (s.pesoMedida != null)
+                                _supplyDetailRow(
+                                  'Peso / medida',
+                                  _formatAmount(s.pesoMedida!),
+                                ),
+                              _supplyDetailRow(
+                                'Stock actual',
+                                '${_formatAmount(s.stockActual)} $unidad',
+                              ),
+                              _supplyDetailRow(
+                                'Stock mínimo',
+                                '${_formatAmount(s.stockMinimo)} $unidad',
+                              ),
+                              _supplyDetailRow(
+                                'Stock máximo',
+                                '${_formatAmount(s.stockMaximo)} $unidad',
+                              ),
+                              if (s.costoUnitario != null)
+                                _supplyDetailRow(
+                                  'Costo unitario',
+                                  formatCop(s.costoUnitario!.round()),
+                                ),
+                              if (s.costoMaximo != null)
+                                _supplyDetailRow(
+                                  'Costo máximo',
+                                  formatCop(s.costoMaximo!.round()),
+                                ),
+                              if (s.iva != null)
+                                _supplyDetailRow(
+                                  'IVA',
+                                  '${_formatAmount(s.iva!)} %',
+                                ),
+                              if (s.tiempoPreparacion != null)
+                                _supplyDetailRow(
+                                  'Tiempo de preparación',
+                                  '${_formatAmount(s.tiempoPreparacion!)} min',
+                                ),
+                              if (s.descripcion != null)
+                                _supplyDetailRow('Descripción', s.descripcion!),
+                              if (s.esProductoInsumo && s.fichaVigente != null)
+                                ..._fichaVigente(s.fichaVigente!),
+                            ],
+                          ),
                         ),
-                      ],
-                      const SizedBox(height: 16),
-                      _StockBar(supply: s, level: level),
-                      const SizedBox(height: 8),
-                      const _StockBarLegend(),
-                      const SizedBox(height: 4),
-                      _supplyDetailRow('Código', s.codigo, mono: true),
-                      _supplyDetailRow('Nombre', s.nombre),
-                      _supplyDetailRow('Categoría', s.categoriaNombre ?? '—'),
-                      _supplyDetailRow('Tipo', s.tipo),
-                      _supplyDetailRow(
-                        'Estado',
-                        s.estado ? 'Activo' : 'Inactivo',
                       ),
-                      _supplyDetailRow('Unidad de medida', unidad),
-                      if (s.pesoMedida != null)
-                        _supplyDetailRow(
-                          'Peso / medida',
-                          _formatAmount(s.pesoMedida!),
-                        ),
-                      _supplyDetailRow(
-                        'Stock actual',
-                        '${_formatAmount(s.stockActual)} $unidad',
-                      ),
-                      _supplyDetailRow(
-                        'Stock mínimo',
-                        '${_formatAmount(s.stockMinimo)} $unidad',
-                      ),
-                      _supplyDetailRow(
-                        'Stock máximo',
-                        '${_formatAmount(s.stockMaximo)} $unidad',
-                      ),
-                      if (s.costoUnitario != null)
-                        _supplyDetailRow(
-                          'Costo unitario',
-                          formatCop(s.costoUnitario!.round()),
-                        ),
-                      if (s.costoMaximo != null)
-                        _supplyDetailRow(
-                          'Costo máximo',
-                          formatCop(s.costoMaximo!.round()),
-                        ),
-                      if (s.iva != null)
-                        _supplyDetailRow('IVA', '${_formatAmount(s.iva!)} %'),
-                      if (s.tiempoPreparacion != null)
-                        _supplyDetailRow(
-                          'Tiempo de preparación',
-                          '${_formatAmount(s.tiempoPreparacion!)} min',
-                        ),
-                      if (s.descripcion != null)
-                        _supplyDetailRow('Descripción', s.descripcion!),
-                      if (s.esProductoInsumo && s.fichaVigente != null)
-                        ..._fichaVigente(s.fichaVigente!),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

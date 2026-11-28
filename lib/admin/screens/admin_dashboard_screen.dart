@@ -4,6 +4,7 @@ import '../../auth/auth_service.dart';
 import '../../auth/permisos.dart';
 import '../../network/api_exception.dart';
 import '../../shared/app_header.dart';
+import '../../shared/cuerpo_con_encabezado.dart';
 import '../../shared/initials.dart';
 import '../../shared/pending_sales_service.dart';
 import '../../theme/app_colors.dart';
@@ -121,44 +122,46 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _refresh,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(18, 26, 18, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _saludo(),
-                        style: GoogleFonts.montserrat(
-                          color: context.pal.texto(ink),
-                          fontSize: 29,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(),
+                child: RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(18, 26, 18, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _saludo(),
+                          style: GoogleFonts.montserrat(
+                            color: context.pal.texto(ink),
+                            fontSize: 29,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Resumen del día — ${fechaLargaBogota()}',
-                        style: GoogleFonts.poppins(
-                          color: context.pal.secundario(muted),
-                          fontSize: 15,
+                        const SizedBox(height: 4),
+                        Text(
+                          'Resumen del día — ${fechaLargaBogota()}',
+                          style: GoogleFonts.poppins(
+                            color: context.pal.secundario(muted),
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      if (Permisos.indicadores) ...[
-                        const SizedBox(height: 22),
-                        _buildIndicatorsButton(),
+                        if (Permisos.indicadores) ...[
+                          const SizedBox(height: 22),
+                          _buildIndicatorsButton(),
+                        ],
+                        ..._buildSummarySection(),
+                        // Solo con Producción › Orden de Producción › Ver: sin
+                        // permiso no se monta la tarjeta ni se llama al backend.
+                        if (Permisos.produccionOrdenes) ...[
+                          const SizedBox(height: 34),
+                          ProductionSummaryCard(key: ValueKey(_refreshTick)),
+                        ],
+                        ..._buildRecentSection(),
                       ],
-                      ..._buildSummarySection(),
-                      // Solo con Producción › Orden de Producción › Ver: sin
-                      // permiso no se monta la tarjeta ni se llama al backend.
-                      if (Permisos.produccionOrdenes) ...[
-                        const SizedBox(height: 34),
-                        ProductionSummaryCard(key: ValueKey(_refreshTick)),
-                      ],
-                      ..._buildRecentSection(),
-                    ],
+                    ),
                   ),
                 ),
               ),

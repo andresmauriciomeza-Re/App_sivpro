@@ -59,80 +59,82 @@ class ModulesMenuScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              initials: currentUserInitials(),
-            ),
-            if (esEmpleado && modulos.contains(ModuloMovil.indicadores))
-              Expanded(
-                child: _IndicadoresContenido(
-                  titulo: 'Inicio',
-                  pie: [
-                    for (final tarjeta in tarjetas) ...[
-                      const SizedBox(height: 24),
-                      tarjeta,
-                    ],
-                  ],
+            Expanded(
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  initials: currentUserInitials(),
                 ),
-              )
-            else
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Inicio',
-                        style: GoogleFonts.montserrat(
-                          color: context.pal.texto(PurchasesScreen.ink),
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tarjetas.isEmpty
-                            ? 'Tu rol no tiene módulos disponibles en la app móvil.'
-                            : 'Seleccione un módulo',
-                        style: GoogleFonts.poppins(
-                          color: context.pal.secundario(PurchasesScreen.muted),
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      for (final tarjeta in tarjetas) ...[
-                        tarjeta,
-                        const SizedBox(height: 24),
-                      ],
-                      if (tarjetas.isEmpty) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => navigateToBottomModule(context, 4),
-                            icon: const Icon(Icons.person_outline),
-                            label: const Text('Mi Perfil'),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () => _confirmSignOut(context),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: context.pal.rojoBoton(
-                                PurchasesScreen.red,
+                child: esEmpleado && modulos.contains(ModuloMovil.indicadores)
+                    ? _IndicadoresContenido(
+                        titulo: 'Inicio',
+                        pie: [
+                          for (final tarjeta in tarjetas) ...[
+                            const SizedBox(height: 24),
+                            tarjeta,
+                          ],
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Inicio',
+                              style: GoogleFonts.montserrat(
+                                color: context.pal.texto(PurchasesScreen.ink),
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            icon: const Icon(Icons.logout),
-                            label: const Text('Cerrar sesión'),
-                          ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tarjetas.isEmpty
+                                  ? 'Tu rol no tiene módulos disponibles en la app móvil.'
+                                  : 'Seleccione un módulo',
+                              style: GoogleFonts.poppins(
+                                color: context.pal.secundario(
+                                  PurchasesScreen.muted,
+                                ),
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            for (final tarjeta in tarjetas) ...[
+                              tarjeta,
+                              const SizedBox(height: 24),
+                            ],
+                            if (tarjetas.isEmpty) ...[
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () =>
+                                      navigateToBottomModule(context, 4),
+                                  icon: const Icon(Icons.person_outline),
+                                  label: const Text('Mi Perfil'),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: () => _confirmSignOut(context),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: context.pal.rojoBoton(
+                                      PurchasesScreen.red,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.logout),
+                                  label: const Text('Cerrar sesión'),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
-                ),
+                      ),
               ),
+            ),
             const ModuleBottomNav(selected: 0),
           ],
         ),

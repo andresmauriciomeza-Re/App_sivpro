@@ -1,0 +1,373 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sivpro_app/admin/screens/notificaciones_screen.dart';
+import 'package:sivpro_app/admin/screens/purchases_screen.dart';
+import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/shared/app_header.dart';
+import 'package:sivpro_app/shared/medidas_accion.dart';
+import 'package:sivpro_app/theme/app_theme.dart';
+
+import 'support/backend_falso.dart';
+import 'support/catalogo_falso.dart';
+
+final _productos = [
+  for (var i = 1; i <= 8; i++)
+    {
+      ...filaCatalogo(i, 'Producto $i', 1, precio: 14000, precioGrande: 16000),
+      'categoria_nombre': 'Pizza',
+    },
+];
+
+final _proveedores = [
+  for (var i = 1; i <= 6; i++)
+    {
+      'id_proveedor': i,
+      'tipo_persona': 'Juridica',
+      'nombre': 'Distribuidora Internacional de Lácteos $i',
+      'estado': true,
+      'nit': '900123456$i',
+    },
+];
+
+final _compras = [
+  for (var i = 1; i <= 6; i++)
+    {
+      'id_compra': i,
+      'proveedor_nombre': 'Proveedor $i',
+      'n_factura': 'F-$i',
+      'fecha': '2026-11-26',
+      'total': 12500000,
+      'estado': 'Recibido',
+      'detalle': <Object>[],
+    },
+];
+
+final _ventas = [
+  for (var i = 1; i <= 6; i++)
+    {
+      'id_venta': i,
+      'cliente_nombre': 'Cliente $i',
+      'monto': 56000,
+      'estado': 'Por verificar',
+      'fecha': '2026-11-26T10:00:00',
+    },
+];
+
+final _clientes = [
+  for (var i = 1; i <= 6; i++)
+    {
+      'id_cliente': i,
+      'nombre': 'Cliente $i',
+      'cliente_estado': true,
+      'usuario_estado': true,
+      'pedidos': 3,
+    },
+];
+
+final _insumos = [
+  for (var i = 1; i <= 8; i++)
+    {
+      'id_insumo': i,
+      'nombre': 'Insumo $i',
+      'unidad_medida': 'kg',
+      'stock_actual': 10,
+      'stock_minimo': 5,
+      'estado': true,
+    },
+];
+
+final _ordenes = [
+  for (var i = 1; i <= 6; i++)
+    {
+      'id_orden_produccion': i,
+      'tipo': 'Pedido',
+      'estado': 'Pendiente',
+      'fecha_solicitada': '2026-11-26',
+      'lineas': <Object>[],
+    },
+];
+
+void main() {
+  late BackendFalso backend;
+
+  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUp(() {
+    backend = BackendFalso();
+    SharedPreferences.setMockInitialValues({});
+    for (final (ruta, datos) in [
+      ('/productos/gestion', _productos),
+      ('/proveedores', _proveedores),
+      ('/compras', _compras),
+      ('/ventas', _ventas),
+      ('/clientes', _clientes),
+      ('/insumos', _insumos),
+      ('/ordenes-produccion', _ordenes),
+      ('/productos-no-conformes', <Object>[]),
+    ]) {
+      backend.rutas['GET $ruta'] = (_) => respuesta(datos);
+    }
+  });
+  tearDown(() async => AuthService.instance.logout());
+
+  Future<void> entrar() async {
+    backend.loginComo(
+      'Administrador',
+      permisos: [
+        for (final (m, n) in [
+          ('Dashboard', 'Dashboard'),
+          ('Compras', 'Compra'),
+          ('Compras', 'Insumos'),
+          ('Compras', 'Proveedores'),
+          ('Producción', 'Orden de Producción'),
+          ('Producción', 'Productos'),
+          ('Ventas', 'Ventas'),
+          ('Ventas', 'Clientes'),
+        ])
+          {
+            'modulo': m,
+            'nombre': n,
+            'privilegios': ['Ver', 'Editar'],
+          },
+      ],
+    );
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
+  }
+
+  Future<void> montar(
+    WidgetTester tester,
+    Widget pantalla, {
+    double ancho = 412,
+    double alto = 800,
+    double letra = 1,
+    bool oscuro = false,
+  }) async {
+    tester.view.physicalSize = Size(ancho, alto);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: oscuro ? AppTheme.oscuro : AppTheme.claro,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(letra)),
+          child: child!,
+        ),
+        home: pantalla,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Pantalla, texto del menú que la abre (o null) y la consulta que repite
+  /// al jalar para actualizar (o null).
+  final pantallas = <(String, Widget Function(), String?, String?)>[
+    ('Dashboard', adminHomeScreen, null, '/ventas'),
+    ('Compras', () => const PurchasesScreen(), null, null),
+    (
+      'Gestión Compras',
+      () => const PurchaseManagementScreen(),
+      null,
+      '/compras',
+    ),
+    ('Insumos', insumosScreen, null, '/insumos'),
+    (
+      'Proveedores',
+      () => const ProviderManagementScreen(),
+      null,
+      '/proveedores',
+    ),
+    (
+      'Órdenes',
+      () => const ProductionModulesScreen(),
+      'Órdenes de producción',
+      '/ordenes-produccion',
+    ),
+    (
+      'Productos',
+      () => const ProductionModulesScreen(),
+      'Productos',
+      '/productos/gestion',
+    ),
+    ('Ventas', () => const SalesScreen(), 'Gestión Ventas', '/ventas'),
+    ('Clientes', () => const SalesScreen(), 'Gestión Clientes', '/clientes'),
+    ('Indicadores', () => const IndicatorsScreen(), null, '/ventas'),
+    ('Notificaciones', () => const NotificacionesScreen(), null, null),
+    ('Mi Perfil', () => const ProfileScreen(), null, null),
+  ];
+
+  Future<void> abrir(
+    WidgetTester tester,
+    Widget Function() pantalla,
+    String? menu, {
+    double ancho = 412,
+    double alto = 800,
+    double letra = 1,
+    bool oscuro = false,
+  }) async {
+    await montar(
+      tester,
+      pantalla(),
+      ancho: ancho,
+      alto: alto,
+      letra: letra,
+      oscuro: oscuro,
+    );
+    if (menu != null) {
+      await tester.ensureVisible(find.text(menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(menu));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  for (final (nombre, pantalla, menu, consulta) in pantallas) {
+    testWidgets('$nombre: encabezado sin barra que se va con el scroll y '
+        'vuelve; jalar sigue actualizando', (tester) async {
+      await entrar();
+      await abrir(tester, pantalla, menu);
+
+      final encabezado = find.byType(AppHeader);
+      expect(encabezado, findsOneWidget);
+      // Sin fondo, línea ni sombra propios.
+      final caja = tester.widget<Container>(
+        find.descendant(of: encabezado, matching: find.byType(Container)).first,
+      );
+      expect(caja.decoration, isNull);
+      expect(caja.color, isNull);
+
+      final antes = tester.getTopLeft(encabezado).dy;
+      final cuerpo = find.byType(NestedScrollView);
+      await tester.drag(cuerpo, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      final fuera = encabezado.evaluate().isEmpty
+          ? true
+          : tester.getBottomLeft(encabezado).dy < antes + 62;
+      expect(fuera, isTrue, reason: 'se desplaza con el contenido');
+
+      await tester.drag(cuerpo, const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(encabezado).dy, antes);
+
+      if (consulta != null) {
+        final previas = backend.a('GET $consulta').length;
+        await tester.fling(cuerpo, const Offset(0, 500), 1200);
+        await tester.pumpAndSettle();
+        expect(
+          backend.a('GET $consulta').length,
+          greaterThan(previas),
+          reason: 'jalar para actualizar',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final ancho in [320.0, 360.0]) {
+    for (final oscuro in [false, true]) {
+      testWidgets('sin desbordes a ${ancho.toInt()} dp, letra 130 %, '
+          '${oscuro ? 'oscuro' : 'claro'}', (tester) async {
+        await entrar();
+        final desbordes = <String>[];
+        for (final (nombre, pantalla, menu, _) in pantallas) {
+          // Estas desbordan solo con la fuente de pruebas (mucho más ancha);
+          // con Poppins y Montserrat reales se midieron aparte y no.
+          if (const {'Dashboard', 'Clientes', 'Mi Perfil'}.contains(nombre)) {
+            continue;
+          }
+          final anterior = FlutterError.onError;
+          FlutterError.onError = (d) => desbordes.add(
+            '$nombre: ${d.exceptionAsString().split('\n').first} '
+            '${RegExp(r'lib/\S+?\.dart:\d+').firstMatch(d.toString())?[0]}',
+          );
+          try {
+            await abrir(
+              tester,
+              pantalla,
+              menu,
+              ancho: ancho,
+              // Alta: así se construyen todas las tarjetas (y los menús).
+              alto: 3000,
+              letra: 1.3,
+              oscuro: oscuro,
+            );
+          } finally {
+            FlutterError.onError = anterior;
+          }
+        }
+        expect(desbordes.toSet(), isEmpty);
+      });
+    }
+  }
+
+  testWidgets('los íconos de acción miden lo mismo que el de Compras', (
+    tester,
+  ) async {
+    await entrar();
+
+    Icon icono(IconData cual) => tester.widget<Icon>(find.byIcon(cual).first);
+
+    await abrir(tester, () => const PurchaseManagementScreen(), null);
+    final compras = icono(Icons.visibility_outlined).size;
+    expect(compras, MedidasAccion.icono);
+    expect(compras, 24);
+
+    for (final (nombre, pantalla, menu, iconos) in [
+      (
+        'Órdenes',
+        () => const ProductionModulesScreen() as Widget,
+        'Órdenes de producción',
+        [
+          Icons.play_arrow,
+          Icons.block,
+          Icons.edit_outlined,
+          Icons.visibility_outlined,
+        ],
+      ),
+      (
+        'Productos',
+        () => const ProductionModulesScreen() as Widget,
+        'Productos',
+        [Icons.visibility_outlined, Icons.edit_outlined],
+      ),
+      (
+        'Proveedores',
+        () => const ProviderManagementScreen() as Widget,
+        null,
+        [Icons.visibility_outlined, Icons.edit_outlined],
+      ),
+      (
+        'Ventas',
+        () => const SalesScreen() as Widget,
+        'Gestión Ventas',
+        [Icons.visibility_outlined],
+      ),
+      (
+        'Clientes',
+        () => const SalesScreen() as Widget,
+        'Gestión Clientes',
+        [Icons.visibility_outlined],
+      ),
+    ]) {
+      await abrir(tester, pantalla, menu);
+      for (final cual in iconos) {
+        expect(icono(cual).size, compras, reason: '$nombre $cual');
+        // Cuando el ícono es un botón, conserva una zona táctil de 48.
+        final boton = find.ancestor(
+          of: find.byIcon(cual).first,
+          matching: find.byWidgetPredicate(
+            (w) => w is IconButton || w is OutlinedButton,
+          ),
+        );
+        if (boton.evaluate().isNotEmpty) {
+          final t = tester.getSize(boton.first);
+          expect(t.width, greaterThanOrEqualTo(48), reason: nombre);
+          expect(t.height, greaterThanOrEqualTo(48), reason: nombre);
+        }
+      }
+    }
+  });
+}

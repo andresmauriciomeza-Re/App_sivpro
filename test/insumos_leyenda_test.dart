@@ -127,28 +127,117 @@ void main() {
     );
   });
 
-  testWidgets('la raya del mínimo queda en la misma posición', (tester) async {
+  testWidgets('sin máximo la raya queda en la mitad; con máximo, en su sitio', (
+    tester,
+  ) async {
     await _montar(tester);
-    // Sin máximo: escala = mayor entre stock, mínimo y 1.
-    var (left, ancho) = _raya(tester, 'Leche');
-    expect(left, closeTo(ancho * 4 / 12.9 - 1, 0.01));
-    (left, ancho) = _raya(tester, 'Queso');
-    expect(left, closeTo(ancho - 2, 0.01));
+    // Sin máximo: escala = doble del mínimo (el centro de la raya, al 50 %).
+    for (final nombre in ['Leche', 'Queso']) {
+      final (left, ancho) = _raya(tester, nombre);
+      expect(left + 1.5, closeTo(ancho / 2, 0.01), reason: nombre);
+    }
     // Con máximo 20: escala = máximo.
-    (left, ancho) = _raya(tester, 'Salsa base');
-    expect(left, closeTo(ancho * 5 / 20 - 1, 0.01));
+    final (left, ancho) = _raya(tester, 'Salsa base');
+    expect(left + 1.5, closeTo(ancho * 5 / 20, 0.01));
     // La fila de stock no cambia (el máximo sin definir sigue como 0).
     expect(find.textContaining('Mín.: 4   Máx.: 0'), findsOneWidget);
   });
 
-  testWidgets('la barra describe stock actual y mínimo', (tester) async {
+  testWidgets('el relleno se lee según el estado y no pasa del 100 %', (
+    tester,
+  ) async {
+    backend.rutas['GET /insumos'] = (_) => respuesta([
+      _insumo(1, 'Agotado1', actual: '0', maximo: 0),
+      _insumo(2, 'Casi', actual: '3.99', maximo: 0),
+      _insumo(3, 'Igual', actual: '4', maximo: 0),
+      _insumo(4, 'Apenas', actual: '4.01', maximo: 0),
+      _insumo(5, 'Lleno', actual: '50', maximo: 0),
+      _insumo(6, 'Mitad', actual: '2', maximo: 0),
+      _insumo(7, 'Pasado', actual: '30', maximo: 20),
+      _insumo(8, 'SinMinimo', actual: '3', minimo: '0', maximo: 0),
+      _insumo(9, 'MaxMenor', actual: '6', maximo: 3),
+    ]);
+    await _montar(tester);
+
+    Finder en(String nombre, Finder algo) => find.descendant(
+      of: find
+          .ancestor(of: find.text(nombre), matching: find.byType(InkWell))
+          .first,
+      matching: algo,
+    );
+    final raya = find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_MinimumMark',
+    );
+    // (ancho del relleno / ancho de la barra, color del relleno)
+    (double, Color?) relleno(String nombre) {
+      final caja = en(nombre, find.byKey(const ValueKey('relleno-stock')));
+      final barra = find.ancestor(of: caja, matching: find.byType(Stack)).first;
+      final decoracion =
+          tester.widget<Container>(caja).decoration! as BoxDecoration;
+      return (
+        tester.getSize(caja).width / tester.getSize(barra).width,
+        decoracion.color,
+      );
+    }
+
+    const verde = Color(0xFF3D824B);
+    final rojo = PurchasesScreen.red;
+    expect(relleno('Agotado1').$1, 0);
+    expect(en('Agotado1', raya), findsOneWidget);
+
+    // Bajo el mínimo (o igual): rojo y sin alcanzar la mitad.
+    for (final nombre in ['Casi', 'Igual', 'Mitad']) {
+      final (parte, color) = relleno(nombre);
+      expect(color, rojo, reason: nombre);
+      expect(parte, lessThan(0.5), reason: nombre);
+      expect(parte, greaterThan(0), reason: nombre);
+      expect(en(nombre, find.text('Bajo mínimo')), findsOneWidget);
+    }
+    expect(relleno('Mitad').$1, closeTo(0.25, 0.01));
+
+    // Sobre el mínimo: verde y pasa la raya.
+    final (apenas, colorApenas) = relleno('Apenas');
+    expect(colorApenas, verde);
+    expect(apenas, greaterThan(0.5));
+    expect(en('Apenas', find.text('OK')), findsOneWidget);
+
+    // Nunca más del 100 %.
+    expect(relleno('Lleno'), (1.0, verde));
+    expect(relleno('Pasado').$1, 1.0);
+    expect(en('Pasado', find.text('Sobre máximo')), findsOneWidget);
+
+    // Un máximo que no supera el mínimo se ignora: doble del mínimo.
+    expect(relleno('MaxMenor').$1, closeTo(6 / 8, 0.01));
+
+    // Sin mínimo no hay raya.
+    expect(en('SinMinimo', raya), findsNothing);
+    expect(relleno('SinMinimo').$1, 1.0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la raya sobresale de la barra', (tester) async {
+    await _montar(tester);
+    final caja = find
+        .byWidgetPredicate((w) => w.runtimeType.toString() == '_MinimumMark')
+        .last;
+    final barra = find.ancestor(of: caja, matching: find.byType(Stack)).first;
+    final r = tester.getRect(caja);
+    final b = tester.getRect(barra);
+    expect(r.height, 18);
+    expect(r.top, lessThan(b.top));
+    expect(r.bottom, greaterThan(b.bottom));
+    // La tarjeta no crece: la barra sigue midiendo 12.
+    expect(b.height, 12);
+  });
+
+  testWidgets('la barra se describe para lectores de pantalla', (tester) async {
     await _montar(tester);
     expect(
-      find.bySemanticsLabel('Stock actual 12.9 lt, mínimo 4 lt'),
+      find.bySemanticsLabel('Stock 12,9 de mínimo 4: sobre el mínimo'),
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('Stock actual 0 lt, mínimo 5 lt'),
+      find.bySemanticsLabel('Stock 0 de mínimo 5: agotado'),
       findsOneWidget,
     );
   });
@@ -164,7 +253,7 @@ void main() {
       expect(_enLeyenda(texto), findsOneWidget);
     }
     expect(
-      find.bySemanticsLabel('Stock actual 12.9 lt, mínimo 4 lt'),
+      find.bySemanticsLabel('Stock 12,9 de mínimo 4: sobre el mínimo'),
       findsOneWidget,
     );
   });

@@ -31,61 +31,62 @@ class SalesScreen extends StatelessWidget {
 
         child: Column(
           children: [
-            _buildHeader(context),
-
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
 
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
 
-                  children: [
-                    Text(
-                      'Gestión de Ventas',
+                    children: [
+                      Text(
+                        'Gestión de Ventas',
 
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
 
-                        fontSize: 26,
+                          fontSize: 26,
 
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    Text(
-                      'Seleccione el módulo que desea gestionar.',
-
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-
-                        fontSize: 15,
-                      ),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    for (var i = 0; i < modules.length; i++) ...[
-                      ModuleCard(
-                        icon: modules[i].icon,
-                        title: modules[i].title,
-                        description: modules[i].description,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => switch (modules[i].title) {
-                              'Gestión Clientes' =>
-                                const _ClientManagementScreen(),
-                              _ => const _SalesManagementScreen(),
-                            },
-                          ),
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
 
-                      if (i != modules.length - 1) const SizedBox(height: 24),
+                      const SizedBox(height: 6),
+
+                      Text(
+                        'Seleccione el módulo que desea gestionar.',
+
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+
+                          fontSize: 15,
+                        ),
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      for (var i = 0; i < modules.length; i++) ...[
+                        ModuleCard(
+                          icon: modules[i].icon,
+                          title: modules[i].title,
+                          description: modules[i].description,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => switch (modules[i].title) {
+                                'Gestión Clientes' =>
+                                  const _ClientManagementScreen(),
+                                _ => const _SalesManagementScreen(),
+                              },
+                            ),
+                          ),
+                        ),
+
+                        if (i != modules.length - 1) const SizedBox(height: 24),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -275,59 +276,61 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: currentUserInitials(),
-              mostrarCampana: false,
-            ),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _load(silent: true),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-                  children: [
-                    Text(
-                      'Gestión Ventas',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: currentUserInitials(),
+                  mostrarCampana: false,
+                ),
+                child: RefreshIndicator(
+                  onRefresh: () => _load(silent: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                    children: [
+                      Text(
+                        'Gestión Ventas',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      _loading
-                          ? 'Cargando ventas...'
-                          : '${_sales.length} ventas registradas',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-                        fontSize: 16,
+                      Text(
+                        _loading
+                            ? 'Cargando ventas...'
+                            : '${_sales.length} ventas registradas',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+                          fontSize: 16,
+                        ),
                       ),
-                    ),
-                    if (!_loading && _error == null && _pendingCount > 0) ...[
-                      const SizedBox(height: 20),
-                      _buildPendingBanner(_pendingCount),
-                    ],
-                    const SizedBox(height: 26),
-                    AppSearchField(
-                      controller: _searchController,
-                      hint: 'Buscar por número o cliente...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _filterChip('Todas', null),
-                        for (final estado in EstadoVenta.values)
-                          _filterChip(estado.label, estado),
+                      if (!_loading && _error == null && _pendingCount > 0) ...[
+                        const SizedBox(height: 20),
+                        _buildPendingBanner(_pendingCount),
                       ],
-                    ),
-                    const SizedBox(height: 18),
-                    ..._buildContent(filtered),
-                  ],
+                      const SizedBox(height: 26),
+                      AppSearchField(
+                        controller: _searchController,
+                        hint: 'Buscar por número o cliente...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip('Todas', null),
+                          for (final estado in EstadoVenta.values)
+                            _filterChip(estado.label, estado),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      ..._buildContent(filtered),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -543,11 +546,14 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen> {
               child: IconButton(
                 onPressed: () => _openDetail(sale),
                 tooltip: 'Ver detalle',
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                constraints: const BoxConstraints(
+                  minWidth: MedidasAccion.zona,
+                  minHeight: MedidasAccion.zona,
+                ),
                 icon: Icon(
                   Icons.visibility_outlined,
                   color: context.pal.secundario(PurchasesScreen.muted),
-                  size: 21,
+                  size: MedidasAccion.icono,
                 ),
               ),
             ),
@@ -850,139 +856,157 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: currentUserInitials(),
-              mostrarCampana: false,
-            ),
-            if (_loading) const LinearProgressIndicator(minHeight: 2),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: currentUserInitials(),
+                  mostrarCampana: false,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Venta ${s.codigo}',
-                            style: GoogleFonts.montserrat(
-                              color: context.pal.texto(PurchasesScreen.ink),
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        _VentaEstadoBadge(venta: s),
-                      ],
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _error!,
-                              style: GoogleFonts.poppins(
-                                color: context.pal.rojo(PurchasesScreen.red),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _refresh,
-                            child: const Text('Reintentar'),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    if (_canEdit && _enVerificacion) _verificationCard(),
-                    if (_canEdit && _actionsAvailable) _actionsCard(),
-                    if (s.estado == EstadoVenta.anulado)
-                      _sectionCard(
-                        background: context.pal.errorFondo(Color(0xFFFFEEF0)),
+                    if (_loading) const LinearProgressIndicator(minHeight: 2),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _sectionTitle('Venta anulada'),
-                            _row('Motivo', s.motivoRechazo ?? '—'),
-                            _row('Anulada por', s.anuladoPor ?? '—'),
-                            if (s.montoReembolso != null)
-                              _row(
-                                'Monto reembolsado',
-                                formatCop(s.montoReembolso!.round()),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Venta ${s.codigo}',
+                                    style: GoogleFonts.montserrat(
+                                      color: context.pal.texto(
+                                        PurchasesScreen.ink,
+                                      ),
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                _VentaEstadoBadge(venta: s),
+                              ],
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _error!,
+                                      style: GoogleFonts.poppins(
+                                        color: context.pal.rojo(
+                                          PurchasesScreen.red,
+                                        ),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _refresh,
+                                    child: const Text('Reintentar'),
+                                  ),
+                                ],
                               ),
+                            ],
+                            const SizedBox(height: 16),
+                            if (_canEdit && _enVerificacion)
+                              _verificationCard(),
+                            if (_canEdit && _actionsAvailable) _actionsCard(),
+                            if (s.estado == EstadoVenta.anulado)
+                              _sectionCard(
+                                background: context.pal.errorFondo(
+                                  Color(0xFFFFEEF0),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _sectionTitle('Venta anulada'),
+                                    _row('Motivo', s.motivoRechazo ?? '—'),
+                                    _row('Anulada por', s.anuladoPor ?? '—'),
+                                    if (s.montoReembolso != null)
+                                      _row(
+                                        'Monto reembolsado',
+                                        formatCop(s.montoReembolso!.round()),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (s.estado == EstadoVenta.devolucion)
+                              _sectionCard(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _sectionTitle('Devolución'),
+                                    _row('Estado', s.devolucionEstado ?? '—'),
+                                    if (s.montoReembolso != null)
+                                      _row(
+                                        'Monto reembolsado',
+                                        formatCop(s.montoReembolso!.round()),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            _sectionCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _sectionTitle('Cliente'),
+                                  _row('Nombre', s.clienteNombre),
+                                  _row(
+                                    'Documento',
+                                    [s.tipoDocumento, s.documento]
+                                            .whereType<String>()
+                                            .join(' ')
+                                            .trim()
+                                            .isEmpty
+                                        ? '—'
+                                        : [
+                                            s.tipoDocumento,
+                                            s.documento,
+                                          ].whereType<String>().join(' '),
+                                  ),
+                                  _row('Teléfono', s.telefono ?? '—'),
+                                  _row('Correo', s.correo ?? '—'),
+                                ],
+                              ),
+                            ),
+                            _sectionCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _sectionTitle('Pedido'),
+                                  _row('Fecha', formatFechaHoraVenta(s.fecha)),
+                                  _row(
+                                    s.ventaLocal
+                                        ? 'Origen'
+                                        : 'Hora de recogida',
+                                    s.ventaLocal
+                                        ? 'Venta en local'
+                                        : formatHoraVenta(s.horaRecogida),
+                                  ),
+                                  _row('Estado', s.estadoLabel),
+                                  _row(
+                                    'Orden de producción',
+                                    s.estadoOrden ?? 'Sin orden',
+                                  ),
+                                  _row(
+                                    'Monto',
+                                    formatCop(s.monto.round()),
+                                    strong: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _productsCard(s),
+                            _paymentsCard(s),
                           ],
                         ),
                       ),
-                    if (s.estado == EstadoVenta.devolucion)
-                      _sectionCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _sectionTitle('Devolución'),
-                            _row('Estado', s.devolucionEstado ?? '—'),
-                            if (s.montoReembolso != null)
-                              _row(
-                                'Monto reembolsado',
-                                formatCop(s.montoReembolso!.round()),
-                              ),
-                          ],
-                        ),
-                      ),
-                    _sectionCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionTitle('Cliente'),
-                          _row('Nombre', s.clienteNombre),
-                          _row(
-                            'Documento',
-                            [
-                                  s.tipoDocumento,
-                                  s.documento,
-                                ].whereType<String>().join(' ').trim().isEmpty
-                                ? '—'
-                                : [
-                                    s.tipoDocumento,
-                                    s.documento,
-                                  ].whereType<String>().join(' '),
-                          ),
-                          _row('Teléfono', s.telefono ?? '—'),
-                          _row('Correo', s.correo ?? '—'),
-                        ],
-                      ),
                     ),
-                    _sectionCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionTitle('Pedido'),
-                          _row('Fecha', formatFechaHoraVenta(s.fecha)),
-                          _row(
-                            s.ventaLocal ? 'Origen' : 'Hora de recogida',
-                            s.ventaLocal
-                                ? 'Venta en local'
-                                : formatHoraVenta(s.horaRecogida),
-                          ),
-                          _row('Estado', s.estadoLabel),
-                          _row(
-                            'Orden de producción',
-                            s.estadoOrden ?? 'Sin orden',
-                          ),
-                          _row(
-                            'Monto',
-                            formatCop(s.monto.round()),
-                            strong: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                    _productsCard(s),
-                    _paymentsCard(s),
                   ],
                 ),
               ),

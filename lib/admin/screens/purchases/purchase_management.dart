@@ -91,49 +91,51 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _load(silent: true),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 26, 16, 24),
-                  children: [
-                    Text(
-                      'Gestión Compras',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(PurchasesScreen.ink),
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: () => _load(silent: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 26, 16, 24),
+                    children: [
+                      Text(
+                        'Gestión Compras',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      _loading
-                          ? 'Cargando compras...'
-                          : '${_purchases.length} compras registradas',
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(PurchasesScreen.muted),
-                        fontSize: 18,
+                      Text(
+                        _loading
+                            ? 'Cargando compras...'
+                            : '${_purchases.length} compras registradas',
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(PurchasesScreen.muted),
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 25),
-                    AppSearchField(
-                      hint: 'Buscar por factura, proveedor o NIT...',
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _filterChip('Todas', null),
-                        _filterChip('Recibido', 'Recibido'),
-                        _filterChip('Anulado', 'Anulado'),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    ..._buildContent(filtered),
-                  ],
+                      const SizedBox(height: 25),
+                      AppSearchField(
+                        hint: 'Buscar por factura, proveedor o NIT...',
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip('Todas', null),
+                          _filterChip('Recibido', 'Recibido'),
+                          _filterChip('Anulado', 'Anulado'),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      ..._buildContent(filtered),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -328,6 +330,7 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen> {
                 ),
                 Icon(
                   Icons.visibility_outlined,
+                  size: MedidasAccion.icono,
                   color: context.pal.secundario(PurchasesScreen.muted),
                 ),
               ],

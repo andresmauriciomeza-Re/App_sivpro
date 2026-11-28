@@ -113,137 +113,141 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => _load(silent: true),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                  children: [
-                    Text(
-                      'Clientes',
-                      style: GoogleFonts.montserrat(
-                        color: context.pal.texto(ink),
-                        fontSize: 30,
+              child: CuerpoConEncabezado(
+                encabezado: _buildHeader(context),
+                child: RefreshIndicator(
+                  onRefresh: () => _load(silent: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                    children: [
+                      Text(
+                        'Clientes',
+                        style: GoogleFonts.montserrat(
+                          color: context.pal.texto(ink),
+                          fontSize: 30,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'Usuarios registrados con tipo cliente en La Sirena',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                        color: context.pal.secundario(muted),
-                        fontSize: 14,
+                      Text(
+                        'Usuarios registrados con tipo cliente en La Sirena',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          color: context.pal.secundario(muted),
+                          fontSize: 14,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _StatCard(
-                            icon: Icons.groups_outlined,
-                            value: '${_clients.length}',
-                            label: 'Total clientes',
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              icon: Icons.groups_outlined,
+                              value: '${_clients.length}',
+                              label: 'Total clientes',
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _StatCard(
-                            icon: Icons.how_to_reg_outlined,
-                            value: '${_clients.where((c) => c.activo).length}',
-                            label: 'Activos',
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _StatCard(
+                              icon: Icons.how_to_reg_outlined,
+                              value:
+                                  '${_clients.where((c) => c.activo).length}',
+                              label: 'Activos',
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _StatCard(
-                            icon: Icons.person_off_outlined,
-                            value: '${_clients.where((c) => !c.activo).length}',
-                            label: 'Inactivos',
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _StatCard(
+                              icon: Icons.person_off_outlined,
+                              value:
+                                  '${_clients.where((c) => !c.activo).length}',
+                              label: 'Inactivos',
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    AppSearchField(
-                      controller: _searchController,
-                      hint:
-                          'Buscar por nombre, documento, correo o teléfono...',
-                      onChanged: (_) => setState(() {}),
-                      showClearButton: true,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PopupMenuButton<String>(
-                            initialValue: _statusFilter,
-                            onSelected: (value) =>
-                                setState(() => _statusFilter = value),
-                            itemBuilder: (context) => const [
-                              PopupMenuItem(
-                                value: 'Todos los estados',
-                                child: Text('Todos los estados'),
-                              ),
-                              PopupMenuItem(
-                                value: 'Activo',
-                                child: Text('Activo'),
-                              ),
-                              PopupMenuItem(
-                                value: 'Inactivo',
-                                child: Text('Inactivo'),
-                              ),
-                            ],
-                            child: _FilterButton(label: _statusFilter),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      AppSearchField(
+                        controller: _searchController,
+                        hint:
+                            'Buscar por nombre, documento, correo o teléfono...',
+                        onChanged: (_) => setState(() {}),
+                        showClearButton: true,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: PopupMenuButton<String>(
+                              initialValue: _statusFilter,
+                              onSelected: (value) =>
+                                  setState(() => _statusFilter = value),
+                              itemBuilder: (context) => const [
+                                PopupMenuItem(
+                                  value: 'Todos los estados',
+                                  child: Text('Todos los estados'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'Activo',
+                                  child: Text('Activo'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'Inactivo',
+                                  child: Text('Inactivo'),
+                                ),
+                              ],
+                              child: _FilterButton(label: _statusFilter),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: PopupMenuButton<String>(
-                            initialValue: _sortOrder,
-                            onSelected: (value) =>
-                                setState(() => _sortOrder = value),
-                            itemBuilder: (context) => const [
-                              PopupMenuItem(
-                                value: 'Ordenar por nombre',
-                                child: Text('Ordenar por nombre'),
-                              ),
-                              PopupMenuItem(
-                                value: 'Ordenar por pedidos',
-                                child: Text('Ordenar por pedidos'),
-                              ),
-                            ],
-                            child: _FilterButton(label: _sortOrder),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: PopupMenuButton<String>(
+                              initialValue: _sortOrder,
+                              onSelected: (value) =>
+                                  setState(() => _sortOrder = value),
+                              itemBuilder: (context) => const [
+                                PopupMenuItem(
+                                  value: 'Ordenar por nombre',
+                                  child: Text('Ordenar por nombre'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'Ordenar por pedidos',
+                                  child: Text('Ordenar por pedidos'),
+                                ),
+                              ],
+                              child: _FilterButton(label: _sortOrder),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'LISTADO DE CLIENTES',
-                          style: GoogleFonts.poppins(
-                            color: context.pal.secundario(muted),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (!_loading && _error == null)
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           Text(
-                            '${filtered.length} DE ${_clients.length}',
+                            'LISTADO DE CLIENTES',
                             style: GoogleFonts.poppins(
                               color: context.pal.secundario(muted),
                               fontSize: 14,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    ..._buildContent(filtered),
-                  ],
+                          if (!_loading && _error == null)
+                            Text(
+                              '${filtered.length} DE ${_clients.length}',
+                              style: GoogleFonts.poppins(
+                                color: context.pal.secundario(muted),
+                                fontSize: 14,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      ..._buildContent(filtered),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -561,7 +565,7 @@ class _ClientCard extends StatelessWidget {
                   color: context.pal.secundario(
                     _ClientManagementScreenState.muted,
                   ),
-                  size: 21,
+                  size: MedidasAccion.icono,
                 ),
               ],
             ),
@@ -614,150 +618,154 @@ class _ClientDetailScreen extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            AppHeader(
-              title: 'La Sirena Pizza',
-              onBack: () => Navigator.of(context).pop(),
-              initials: currentUserInitials(),
-            ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: Column(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.pal.tarjeta(PurchasesScreen.page),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: context.pal.borde(Color(0xFFE1D8D6)),
+              child: CuerpoConEncabezado(
+                encabezado: AppHeader(
+                  title: 'La Sirena Pizza',
+                  onBack: () => Navigator.of(context).pop(),
+                  initials: currentUserInitials(),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: context.pal.sombra(Color(0x0A000000)),
-                            blurRadius: 3,
-                            offset: Offset(0, 1),
+                        decoration: BoxDecoration(
+                          color: context.pal.tarjeta(PurchasesScreen.page),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: context.pal.borde(Color(0xFFE1D8D6)),
                           ),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Detalle',
-                                style: GoogleFonts.poppins(
-                                  color: context.pal.texto(PurchasesScreen.ink),
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                '—',
-                                style: GoogleFonts.poppins(
-                                  color: context.pal.secundario(
-                                    PurchasesScreen.muted,
+                          boxShadow: [
+                            BoxShadow(
+                              color: context.pal.sombra(Color(0x0A000000)),
+                              blurRadius: 3,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  'Detalle',
+                                  style: GoogleFonts.poppins(
+                                    color: context.pal.texto(
+                                      PurchasesScreen.ink,
+                                    ),
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  fontSize: 18,
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  client.codigo,
-                                  overflow: TextOverflow.ellipsis,
+                                const SizedBox(width: 10),
+                                Text(
+                                  '—',
                                   style: GoogleFonts.poppins(
                                     color: context.pal.secundario(
                                       PurchasesScreen.muted,
                                     ),
-                                    fontSize: 14,
+                                    fontSize: 18,
                                   ),
                                 ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    client.codigo,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.poppins(
+                                      color: context.pal.secundario(
+                                        PurchasesScreen.muted,
+                                      ),
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            CircleAvatar(
+                              radius: 34,
+                              backgroundColor: _clientColor(client),
+                              child: Text(
+                                getInitials(client.nombre),
+                                style: GoogleFonts.poppins(
+                                  color: Colors.white,
+                                  fontSize: 25,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          CircleAvatar(
-                            radius: 34,
-                            backgroundColor: _clientColor(client),
-                            child: Text(
-                              getInitials(client.nombre),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              client.nombre,
+                              textAlign: TextAlign.center,
                               style: GoogleFonts.poppins(
-                                color: Colors.white,
-                                fontSize: 25,
+                                color: context.pal.texto(PurchasesScreen.ink),
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: context.pal.tarjeta(PurchasesScreen.page),
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                        child: Column(
+                          children: [
+                            _detailClientRow(
+                              context,
+                              'Tipo de documento',
+                              client.tipoDocumento ?? '—',
+                            ),
+                            _detailClientRow(
+                              context,
+                              'Número de documento',
+                              client.numeroDocumento ?? '—',
+                            ),
+                            _detailClientRow(
+                              context,
+                              'Correo',
+                              client.correo ?? '—',
+                            ),
+                            _detailClientRow(
+                              context,
+                              'Teléfono',
+                              client.telefono ?? '—',
+                            ),
+                            _detailClientRow(
+                              context,
+                              'Pedidos totales',
+                              '${client.pedidos}',
+                              valueStyle: GoogleFonts.poppins(
+                                color: context.pal.texto(PurchasesScreen.ink),
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            client.nombre,
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
-                              color: context.pal.texto(PurchasesScreen.ink),
-                              fontSize: 17.5,
-                              fontWeight: FontWeight.w600,
+                            _detailClientRow(
+                              context,
+                              'Estado',
+                              client.activo ? 'Activo' : 'Inactivo',
+                              valueWidget: _ClientStatusBadge(
+                                active: client.activo,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: context.pal.tarjeta(PurchasesScreen.page),
-                        borderRadius: BorderRadius.circular(17),
-                      ),
-                      child: Column(
-                        children: [
-                          _detailClientRow(
-                            context,
-                            'Tipo de documento',
-                            client.tipoDocumento ?? '—',
-                          ),
-                          _detailClientRow(
-                            context,
-                            'Número de documento',
-                            client.numeroDocumento ?? '—',
-                          ),
-                          _detailClientRow(
-                            context,
-                            'Correo',
-                            client.correo ?? '—',
-                          ),
-                          _detailClientRow(
-                            context,
-                            'Teléfono',
-                            client.telefono ?? '—',
-                          ),
-                          _detailClientRow(
-                            context,
-                            'Pedidos totales',
-                            '${client.pedidos}',
-                            valueStyle: GoogleFonts.poppins(
-                              color: context.pal.texto(PurchasesScreen.ink),
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          _detailClientRow(
-                            context,
-                            'Estado',
-                            client.activo ? 'Activo' : 'Inactivo',
-                            valueWidget: _ClientStatusBadge(
-                              active: client.activo,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
