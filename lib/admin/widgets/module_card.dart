@@ -39,6 +39,16 @@ class ModuleCard extends StatelessWidget {
   static const double margenLateral = 20;
   static const double separacion = 24;
 
+  static BoxDecoration decoracionIconoConOndas(BuildContext context) =>
+      BoxDecoration(
+        color: context.pal.campo(const Color(0xFFFADFDB)),
+        borderRadius: BorderRadius.circular(13),
+      );
+
+  static Color colorIconoConOndas(BuildContext context) => context.pal.oscuro
+      ? context.pal.texto(Colors.black87)
+      : context.pal.rojo(const Color(0xFFA7282D));
+
   @override
   Widget build(BuildContext context) {
     if (conOndas) return _buildConOndas(context);
@@ -173,13 +183,10 @@ class ModuleCard extends StatelessWidget {
                   Container(
                     width: _cuadroIcono,
                     height: _cuadroIcono,
-                    decoration: BoxDecoration(
-                      color: pal.campo(const Color(0xFFFADFDB)),
-                      borderRadius: BorderRadius.circular(13),
-                    ),
+                    decoration: decoracionIconoConOndas(context),
                     child: Icon(
                       icon,
-                      color: pal.oscuro ? pal.texto(Colors.black87) : rojo,
+                      color: colorIconoConOndas(context),
                       size: 38,
                     ),
                   ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/paleta_app.dart';
+import 'module_card.dart';
 
 /// Rejilla de 2 columnas con las tarjetas de resumen del inicio.
 ///
@@ -91,15 +92,17 @@ class SummaryCard extends StatelessWidget {
           Container(
             width: _icono,
             height: _icono,
-            decoration: BoxDecoration(
-              color: highlight
-                  ? context.pal.rojoBoton(AppColors.red)
-                  : context.pal.campo(Color(0xFFF2EEED)),
-              shape: BoxShape.circle,
-            ),
+            decoration: highlight
+                ? BoxDecoration(
+                    color: context.pal.rojoBoton(AppColors.red),
+                    shape: BoxShape.circle,
+                  )
+                : ModuleCard.decoracionIconoConOndas(context),
             child: Icon(
               icon,
-              color: highlight ? Colors.white : context.pal.rojo(AppColors.red),
+              color: highlight
+                  ? Colors.white
+                  : ModuleCard.colorIconoConOndas(context),
               size: 20,
             ),
           ),

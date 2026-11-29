@@ -7,6 +7,7 @@ import '../../network/api_exception.dart';
 import '../../shared/app_header.dart';
 import '../../shared/cuerpo_con_encabezado.dart';
 import '../../shared/initials.dart';
+import '../../shared/gama_dispositivo.dart';
 import '../../shared/pending_sales_service.dart';
 import '../../theme/app_colors.dart';
 import '../services/indicators_service.dart';
@@ -17,6 +18,168 @@ import '../widgets/production_summary_card.dart';
 import '../widgets/summary_cards_grid.dart';
 import 'purchases_screen.dart';
 import '../../theme/paleta_app.dart';
+
+/// Saludo de las dos variantes de Inicio del panel.
+class SaludoInicioPanel extends StatefulWidget {
+  const SaludoInicioPanel({super.key});
+
+  @visibleForTesting
+  static DateTime Function() reloj = DateTime.now;
+
+  @override
+  State<SaludoInicioPanel> createState() => _SaludoInicioPanelState();
+}
+
+class _SaludoInicioPanelState extends State<SaludoInicioPanel>
+    with
+        SingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        AutomaticKeepAliveClientMixin<SaludoInicioPanel> {
+  late final _entrada = AnimationController(vsync: this, value: 1);
+  static final _mano = TweenSequence<double>([
+    for (final (desde, hasta) in [
+      (0.0, 0.24),
+      (0.24, -0.20),
+      (-0.20, 0.24),
+      (0.24, -0.20),
+      (-0.20, 0.16),
+      (0.16, 0.0),
+    ])
+      TweenSequenceItem(
+        tween: Tween(
+          begin: desde,
+          end: hasta,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 1,
+      ),
+  ]);
+
+  bool _visible = false;
+  bool _primerPlano = true;
+  bool _pendiente = false;
+  bool _soloFade = false;
+  late String _saludo;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  String _saludoLocal() {
+    final hora = SaludoInicioPanel.reloj().hour;
+    return switch (hora) {
+      >= 5 && < 12 => 'Buenos días',
+      >= 12 && < 19 => 'Buenas tardes',
+      _ => 'Buenas noches',
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    final estado = binding.lifecycleState;
+    _primerPlano = estado == null || estado == AppLifecycleState.resumed;
+    _saludo = _saludoLocal();
+    binding.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _soloFade = GamaDispositivo.baja || MediaQuery.disableAnimationsOf(context);
+    // Un menú emergente deja Inicio visible y no cuenta como otra entrada.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_visible == visible) return;
+    _visible = visible;
+    _pendiente = visible;
+    if (visible) {
+      _saludo = _saludoLocal();
+      _animarEntrada();
+    } else {
+      _entrada.value = 1;
+    }
+  }
+
+  void _animarEntrada() {
+    if (!_pendiente || !_primerPlano) return;
+    _pendiente = false;
+    _entrada.duration = Duration(milliseconds: _soloFade ? 180 : 1550);
+    _entrada.forward(from: 0);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _primerPlano = state == AppLifecycleState.resumed;
+    if (!_visible) return;
+    if (_primerPlano) {
+      final saludo = _saludoLocal();
+      if (_saludo != saludo) setState(() => _saludo = saludo);
+      _animarEntrada();
+    } else {
+      _entrada.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _entrada.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final nombre = AuthService.instance.currentFirstName;
+    final texto = nombre.isEmpty ? '¡$_saludo!' : '¡$_saludo, $nombre!';
+    final estilo = GoogleFonts.montserrat(
+      color: context.pal.texto(AppColors.ink),
+      fontSize: 25,
+    );
+    const finFade = 400 / 1550;
+    return Semantics(
+      label: '$texto 👋',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: AnimatedBuilder(
+          animation: _entrada,
+          builder: (context, _) {
+            final progreso = _entrada.value;
+            final fade = Interval(
+              0,
+              _soloFade ? 1 : finFade,
+              curve: Curves.easeOut,
+            ).transform(progreso);
+            final onda = _soloFade
+                ? 0.0
+                : _mano.transform(
+                    const Interval(finFade, 1).transform(progreso),
+                  );
+            return Opacity(
+              opacity: fade,
+              child: Transform.translate(
+                offset: Offset(0, _soloFade ? 0 : 8 * (1 - fade)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(texto, maxLines: 1, style: estilo),
+                    const SizedBox(width: 6),
+                    Transform.rotate(
+                      angle: onda,
+                      alignment: Alignment.bottomCenter,
+                      child: Text('👋', style: estilo),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -35,10 +198,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<Venta> _ventas = const [];
   bool _ventasLoading = false;
   String? _ventasError;
+  bool _ventasProhibidas = false;
 
   List<Insumo> _insumos = const [];
   bool _insumosLoading = false;
   String? _insumosError;
+  bool _insumosProhibidos = false;
 
   /// Cambia al refrescar para que la tarjeta de producción se vuelva a cargar.
   int _refreshTick = 0;
@@ -84,12 +249,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       PendingSalesService.instance.actualizarDesde(ventas);
       setState(() {
         _ventas = ventas;
+        _ventasProhibidas = false;
         _ventasLoading = false;
         _ventasError = null;
       });
     } catch (error) {
+      if (!aceptarRecarga(silenciosa)) return;
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() => _ventasProhibidas = true);
+        return;
+      }
       if (silenciosa) return;
-      if (!mounted) return;
       setState(() {
         _ventasLoading = false;
         _ventasError = error is ApiException
@@ -112,12 +282,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _insumos = insumos;
+        _insumosProhibidos = false;
         _insumosLoading = false;
         _insumosError = null;
       });
     } catch (error) {
+      if (!aceptarRecarga(silenciosa)) return;
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() => _insumosProhibidos = true);
+        return;
+      }
       if (silenciosa) return;
-      if (!mounted) return;
       setState(() {
         _insumosLoading = false;
         _insumosError = error is ApiException
@@ -147,13 +322,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _saludo(),
-                          style: GoogleFonts.montserrat(
-                            color: context.pal.texto(ink),
-                            fontSize: 29,
-                          ),
-                        ),
+                        const SaludoInicioPanel(),
                         const SizedBox(height: 4),
                         Text(
                           'Resumen del día — ${fechaLargaBogota()}',
@@ -169,10 +338,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         ..._buildSummarySection(),
                         // Solo con Producción › Orden de Producción › Ver: sin
                         // permiso no se monta la tarjeta ni se llama al backend.
-                        if (Permisos.produccionOrdenes) ...[
-                          const SizedBox(height: 34),
+                        if (Permisos.produccionOrdenes)
                           ProductionSummaryCard(key: ValueKey(_refreshTick)),
-                        ],
                         ..._buildRecentSection(),
                       ],
                     ),
@@ -184,12 +351,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       ),
     );
-  }
-
-  /// Saludo con el primer nombre del usuario en sesión.
-  String _saludo() {
-    final nombre = AuthService.instance.currentFirstName;
-    return nombre.isEmpty ? '¡Bienvenido! 👋' : '¡Bienvenido, $nombre! 👋';
   }
 
   /// Acceso a la pantalla de Indicadores.
@@ -247,7 +408,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   /// Tarjetas con datos reales. Cada fuente solo aparece si el usuario tiene
   /// su permiso de lectura; no hay cifras de ejemplo.
   List<Widget> _buildSummarySection() {
-    if (!_puedeVentas && !_puedeInsumos) return const [];
+    final mostrarVentas = _puedeVentas && !_ventasProhibidas;
+    final mostrarInsumos = _puedeInsumos && !_insumosProhibidos;
+    if (!mostrarVentas && !mostrarInsumos) return const [];
 
     final hoy = diaBogotaTexto();
     final completadasHoy = ventasCompletadas(
@@ -272,7 +435,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         : null;
 
     final cards = <Widget>[
-      if (_puedeVentas) ...[
+      if (mostrarVentas) ...[
         SummaryCard(
           icon: Icons.attach_money,
           title: 'Ventas completadas hoy',
@@ -296,7 +459,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
         ),
       ],
-      if (_puedeInsumos)
+      if (mostrarInsumos)
         SummaryCard(
           icon: Icons.inventory_2_outlined,
           title: 'Insumos en nivel mínimo',
@@ -308,9 +471,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
     return [
       const SizedBox(height: 28),
-      if (_ventasError != null)
+      if (mostrarVentas && _ventasError != null)
         _errorRow(_ventasError!, () => consultarUnaVez(_loadVentas)),
-      if (_insumosError != null)
+      if (mostrarInsumos && _insumosError != null)
         _errorRow(_insumosError!, () => consultarUnaVez(_loadInsumos)),
       SummaryCardsGrid(cards: cards),
     ];
@@ -341,7 +504,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   /// Las 5 ventas más recientes (el backend las entrega de la más nueva a la
   /// más antigua). Solo con permiso de ventas.
   List<Widget> _buildRecentSection() {
-    if (!_puedeVentas) return const [];
+    if (!_puedeVentas || _ventasProhibidas) return const [];
     final recientes = _ventas.take(5).toList();
     if (!_ventasLoading && _ventasError == null && recientes.isEmpty) {
       return const [];

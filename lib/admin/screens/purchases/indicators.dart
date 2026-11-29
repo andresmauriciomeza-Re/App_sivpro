@@ -38,9 +38,14 @@ class IndicatorsScreen extends StatelessWidget {
 /// su carga, error con reintento y "jalar para refrescar". Lo usan la
 /// pantalla de Indicadores y el Inicio del Empleado.
 class _IndicadoresContenido extends StatefulWidget {
-  const _IndicadoresContenido({required this.titulo, this.pie = const []});
+  const _IndicadoresContenido({
+    required this.titulo,
+    this.pie = const [],
+    this.enInicio = false,
+  });
 
   final String titulo;
+  final bool enInicio;
 
   /// Lo que sigue debajo de las tarjetas (otros módulos del Inicio).
   final List<Widget> pie;
@@ -64,10 +69,12 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
   List<Venta>? _ventas;
   String? _ventasError;
   bool _ventasLoading = true;
+  bool _ventasProhibidas = false;
 
   List<ProductoNoConforme>? _noConformes;
   String? _noConformesError;
   bool _noConformesLoading = true;
+  bool _noConformesProhibidos = false;
 
   @override
   void initState() {
@@ -95,6 +102,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
   /// Solo con Ventas › Ventas › Ver; sin él no se llama al backend.
   Future<void> _loadVentas({bool silenciosa = false}) async {
     if (!Permisos.ventas) {
+      if (widget.enInicio) return;
       setState(() {
         _ventasLoading = false;
         _ventasError = _sinPermiso;
@@ -113,12 +121,17 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
       PendingSalesService.instance.actualizarDesde(ventas);
       setState(() {
         _ventas = ventas;
+        _ventasProhibidas = false;
         _ventasLoading = false;
         _ventasError = null;
       });
     } catch (error) {
+      if (!aceptarRecarga(silenciosa)) return;
+      if (widget.enInicio && error is ApiException && error.statusCode == 403) {
+        setState(() => _ventasProhibidas = true);
+        return;
+      }
       if (silenciosa) return;
-      if (!mounted) return;
       setState(() {
         _ventasLoading = false;
         _ventasError = error is ApiException
@@ -132,6 +145,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
   /// al backend.
   Future<void> _loadNoConformes({bool silenciosa = false}) async {
     if (!Permisos.produccionNoConformes) {
+      if (widget.enInicio) return;
       setState(() {
         _noConformesLoading = false;
         _noConformesError = _sinPermiso;
@@ -149,12 +163,17 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
       if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _noConformes = registros;
+        _noConformesProhibidos = false;
         _noConformesLoading = false;
         _noConformesError = null;
       });
     } catch (error) {
+      if (!aceptarRecarga(silenciosa)) return;
+      if (widget.enInicio && error is ApiException && error.statusCode == 403) {
+        setState(() => _noConformesProhibidos = true);
+        return;
+      }
       if (silenciosa) return;
-      if (!mounted) return;
       setState(() {
         _noConformesLoading = false;
         _noConformesError = error is ApiException
@@ -170,6 +189,11 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
   Widget build(BuildContext context) {
     final completadas = ventasCompletadas(_ventas ?? const []);
     final delMes = ventasDelMes(completadas, _year, _month);
+    final mostrarVentas =
+        !widget.enInicio || (Permisos.ventas && !_ventasProhibidas);
+    final mostrarNoConformes =
+        !widget.enInicio ||
+        (Permisos.produccionNoConformes && !_noConformesProhibidos);
 
     return RefreshIndicator(
       onRefresh: _loadAll,
@@ -177,6 +201,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 22, 16, 28),
         children: [
+          if (widget.enInicio) const SaludoInicioPanel(),
           Text(
             widget.titulo,
             style: GoogleFonts.montserrat(
@@ -192,13 +217,17 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
               fontSize: _fs,
             ),
           ),
-          const SizedBox(height: 18),
-          _buildPeriodSelector(),
-          const SizedBox(height: 18),
-          if (_verDevoluciones) _buildDevolucionesSection(),
-          _buildProductsSection(delMes),
-          _buildSalesSection(completadas),
-          _buildNoConformesSection(),
+          if (mostrarVentas || mostrarNoConformes) ...[
+            const SizedBox(height: 18),
+            _buildPeriodSelector(),
+            const SizedBox(height: 18),
+          ],
+          if (mostrarVentas) ...[
+            if (_verDevoluciones) _buildDevolucionesSection(),
+            _buildProductsSection(delMes),
+            _buildSalesSection(completadas),
+          ],
+          if (mostrarNoConformes) _buildNoConformesSection(),
           ...widget.pie,
         ],
       ),

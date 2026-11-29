@@ -68,6 +68,7 @@ class ModulesMenuScreen extends StatelessWidget {
                 child: esEmpleado && modulos.contains(ModuloMovil.indicadores)
                     ? _IndicadoresContenido(
                         titulo: 'Inicio',
+                        enInicio: true,
                         pie: [
                           for (final tarjeta in tarjetas) ...[
                             const SizedBox(height: 24),
@@ -80,6 +81,7 @@ class ModulesMenuScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            const SaludoInicioPanel(),
                             Text(
                               'Inicio',
                               style: GoogleFonts.montserrat(
