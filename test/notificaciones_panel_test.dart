@@ -18,6 +18,8 @@ import 'package:sivpro_app/shared/medidas_encabezado.dart';
 import 'package:sivpro_app/shared/pending_sales_service.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 
@@ -609,9 +611,27 @@ void main() {
               tester.getSize(avatar.first),
               const Size.square(MedidasEncabezado.avatar),
             );
+            final circuloCampana = find
+                .ancestor(
+                  of: find.descendant(
+                    of: campana,
+                    matching: find.byIcon(Icons.notifications_none),
+                  ),
+                  matching: find.byType(Container),
+                )
+                .first;
             expect(
-              tester.widget<CampanaNotificaciones>(campana).diametro,
-              MedidasEncabezado.campana,
+              tester.getSize(circuloCampana),
+              tester.getSize(avatar.first),
+            );
+            expect(
+              tester.getCenter(circuloCampana).dy,
+              tester.getCenter(avatar.first).dy,
+            );
+            expect(
+              tester.getRect(avatar.first).left -
+                  tester.getRect(circuloCampana).right,
+              9,
             );
           }
         });
@@ -696,5 +716,48 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  testWidgets('SSE alimenta la lista y la campana sin repetir la venta', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    var ventas = <Object>[];
+    backend.rutas['GET /ventas'] = (_) => respuesta(ventas);
+    PendingSalesService.instance.start();
+    await entrar('Empleado', _ventasEInsumos);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          appBar: PreferredSize(
+            preferredSize: Size.fromHeight(48),
+            child: CampanaNotificaciones(),
+          ),
+          body: NotificacionesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+    ventas = [
+      {
+        'id_venta': 81,
+        'estado': 'Por verificar',
+        'cliente_nombre': 'Cliente 81',
+      },
+    ];
+    for (var i = 0; i < 2; i++) {
+      eventos.cambio('ventas', '81');
+      await tester.pumpAndSettle();
+    }
+
+    expect(_local.conteoNoLeidas.value, 1);
+    expect(PendingSalesService.instance.count.value, 1);
+    expect(find.text('Nueva venta por verificar'), findsOneWidget);
+    expect(find.bySemanticsLabel('Notificaciones, 1 sin leer'), findsOneWidget);
+    await AuthService.instance.logout();
+    TiempoReal.instance.cerrarSesion();
   });
 }

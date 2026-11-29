@@ -178,7 +178,8 @@ class _ProductManagementScreen extends StatefulWidget {
       _ProductManagementScreenState();
 }
 
-class _ProductManagementScreenState extends State<_ProductManagementScreen> {
+class _ProductManagementScreenState extends State<_ProductManagementScreen>
+    with VistaTiempoReal<_ProductManagementScreen> {
   String _query = '';
   List<_Product> _products = [];
   bool _loading = true;
@@ -188,10 +189,18 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
   void initState() {
     super.initState();
     _loadProducts();
+    escucharCambios(
+      {'productos', 'categorias-productos'},
+      () => _loadProducts(showLoading: false, silenciosa: true),
+      ocupada: () => _changingState,
+    );
   }
 
-  Future<void> _loadProducts({bool showLoading = true}) async {
-    if (showLoading && mounted) {
+  Future<void> _loadProducts({
+    bool showLoading = true,
+    bool silenciosa = false,
+  }) => consultarUnaVez(() async {
+    if (!silenciosa && showLoading && mounted) {
       setState(() {
         _loading = true;
         _errorMessage = null;
@@ -199,26 +208,28 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
     }
     try {
       final products = await ProductsRepository.instance.listar();
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _products = products.map(_Product.fromApi).toList(growable: true);
         _loading = false;
         _errorMessage = null;
       });
     } on ApiException catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
         _errorMessage = error.message;
       });
     } catch (_) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
         _errorMessage = 'No se pudo completar la operación.';
       });
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +248,7 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen> {
         .toList();
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -630,7 +641,8 @@ class _ProductDetailScreen extends StatefulWidget {
   State<_ProductDetailScreen> createState() => _ProductDetailScreenState();
 }
 
-class _ProductDetailScreenState extends State<_ProductDetailScreen> {
+class _ProductDetailScreenState extends State<_ProductDetailScreen>
+    with VistaTiempoReal<_ProductDetailScreen> {
   late _Product _product;
   _ProductFichaTecnica? _ficha;
   bool _loadingDetail = true;
@@ -641,10 +653,19 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen> {
     super.initState();
     _product = widget.product;
     _loadDetail();
+    escucharCambios({
+      'productos',
+      'categorias-productos',
+      'fichas',
+      'insumos',
+    }, () => _loadDetail(showLoading: false, silenciosa: true));
   }
 
-  Future<void> _loadDetail({bool showLoading = true}) async {
-    if (mounted) {
+  Future<void> _loadDetail({
+    bool showLoading = true,
+    bool silenciosa = false,
+  }) => consultarUnaVez(() async {
+    if (!silenciosa && mounted) {
       setState(() {
         _detailError = null;
         if (showLoading) _loadingDetail = true;
@@ -658,7 +679,7 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen> {
         throw const ApiException('Producto no encontrado.');
       }
       final fichas = await ProductsRepository.instance.obtenerFichas(id);
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       final vigentes = fichas.where((item) => item.vigente).toList();
       final ficha = vigentes.isEmpty
           ? null
@@ -673,19 +694,21 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen> {
         _detailError = null;
       });
     } on ApiException catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loadingDetail = false;
         _detailError = error.message;
       });
     } catch (_) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loadingDetail = false;
         _detailError = 'No se pudo completar la operación.';
       });
     }
-  }
+  });
 
   /// Abre "Editar Producto" y refleja en el detalle lo que se guarde allí.
   Future<void> _openEdit() async {
@@ -708,7 +731,7 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen> {
     final product = _product;
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         child: Column(
           children: [
@@ -1318,7 +1341,7 @@ class _ProductEditScreenState extends State<_ProductEditScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -1782,20 +1805,26 @@ class _ProductEditScreenState extends State<_ProductEditScreen> {
       return;
     }
 
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       setState(() => _saving = true);
       final updated = await ProductsRepository.instance.actualizar(
         int.parse(widget.product.id),
         edicion.cuerpo,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(_Product.fromApi(updated));
+      if (!mounted || ruta?.isActive == false) return;
+      if (ruta?.isCurrent == false) {
+        setState(() => _saving = false);
+        return;
+      }
+      navegador.pop(_Product.fromApi(updated));
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || ruta?.isActive == false) return;
       setState(() => _saving = false);
       _avisar(error.message);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || ruta?.isActive == false) return;
       setState(() => _saving = false);
       _avisar('No se pudo completar la operación.');
     }

@@ -8,7 +8,8 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with VistaTiempoReal<ProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _documentController;
   late final TextEditingController _documentTypeController;
@@ -39,19 +40,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _savedPhone = _phoneController.text;
     ModoOscuroController.instance.cargar();
     _refrescarPerfil();
+    escucharCambios(
+      {'usuarios', 'empleados', 'roles'},
+      () => _refrescarPerfil(silenciosa: true),
+      ocupada: () => _editing || _guardando,
+    );
   }
 
-  Future<void> _refrescarPerfil() async {
-    try {
-      final usuario = await AuthService.instance.refrescarPerfil();
-      if (!mounted || _editing) return;
-      setState(() => _actualizarCampos(usuario));
-    } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
-    } catch (_) {
-      if (mounted) _showMessage('No se pudo completar la operación.');
-    }
-  }
+  Future<void> _refrescarPerfil({bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        try {
+          final usuario = await AuthService.instance.refrescarPerfil();
+          if (!aceptarRecarga(silenciosa) || _editing) return;
+          setState(() => _actualizarCampos(usuario));
+        } on ApiException catch (error) {
+          if (silenciosa) return;
+          if (mounted) _showMessage(error.message);
+        } catch (_) {
+          if (silenciosa) return;
+          if (mounted) _showMessage('No se pudo completar la operación.');
+        }
+      });
 
   void _actualizarCampos(Usuario usuario) {
     _usuario = usuario;
@@ -129,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(AppColors.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(

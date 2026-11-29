@@ -1,4 +1,5 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 
 import '../../auth/auth_service.dart';
 import '../../network/api_exception.dart';
@@ -35,7 +36,7 @@ class _Inicio extends StatefulWidget {
   State<_Inicio> createState() => _InicioState();
 }
 
-class _InicioState extends State<_Inicio> {
+class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
   int _selectedCategoryIndex = 0;
 
   static const List<String> _categories = [
@@ -52,24 +53,31 @@ class _InicioState extends State<_Inicio> {
   void initState() {
     super.initState();
     _cargar();
+    escucharCambios({
+      'productos',
+      'categorias-productos',
+    }, () => _cargar(recargar: true, silenciosa: true));
   }
 
-  Future<void> _cargar({bool recargar = false}) async {
-    try {
-      final productos = await CatalogoRepository.instance.productos(
-        recargar: recargar,
-      );
-      if (!mounted) return;
-      setState(() {
-        _destacadas = (seccionesMenu(productos)[seccionFavoritas] ?? const [])
-            .take(2)
-            .toList();
-        _error = null;
+  Future<void> _cargar({bool recargar = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        try {
+          final productos = await CatalogoRepository.instance.productos(
+            recargar: recargar,
+          );
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _destacadas =
+                (seccionesMenu(productos)[seccionFavoritas] ?? const [])
+                    .take(2)
+                    .toList();
+            _error = null;
+          });
+        } on ApiException catch (error) {
+          if (silenciosa) return;
+          if (mounted) setState(() => _error = error.message);
+        }
       });
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    }
-  }
 
   void _reintentar() {
     setState(() => _error = null);

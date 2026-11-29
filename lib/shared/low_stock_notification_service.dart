@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'tiempo_real.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,9 @@ class LowStockNotificationService
   Timer? _timer;
   bool _iniciado = false;
   bool _activo = false;
-  bool _consultando = false;
+  int? _generacionConsulta;
+  bool get _consultando => _generacionConsulta == _generacion;
+  bool _avisoPendiente = false;
   bool _pluginListo = false;
   bool _permisoSolicitado = false;
   bool _permitido = false;
@@ -70,6 +73,16 @@ class LowStockNotificationService
     if (_plataformaSoportada) _lanzamiento = _revisarLanzamiento();
     AuthService.instance.addListener(_alCambiarSesion);
     WidgetsBinding.instance.addObserver(this);
+    TiempoReal.instance.cambios.listen((cambio) {
+      if (!_activo || (cambio.recurso != null && cambio.recurso != 'insumos')) {
+        return;
+      }
+      if (_consultando) {
+        _avisoPendiente = true;
+      } else {
+        unawaited(_consultar());
+      }
+    });
     _alCambiarSesion();
   }
 
@@ -95,6 +108,7 @@ class LowStockNotificationService
 
   void _detener() {
     _generacion++;
+    _avisoPendiente = false;
     _timer?.cancel();
     _timer = null;
   }
@@ -266,11 +280,11 @@ class LowStockNotificationService
   }
 
   Future<void> _consultar() async {
-    if (_consultando || !_activo || !_permitido) return;
+    if (_consultando || !_activo) return;
     if (!AuthService.instance.isAuthenticated || !_puedeLeerInsumos) return;
 
     final generacion = _generacion;
-    _consultando = true;
+    _generacionConsulta = generacion;
     try {
       final insumos = await InsumosRepository.instance.listar(estado: true);
       if (generacion != _generacion || !_activo) return;
@@ -279,7 +293,13 @@ class LowStockNotificationService
       // Sin red, 401 o 403: no se avisa ni se muestra nada. El 401 de sesión
       // ya lo maneja el cliente HTTP.
     } finally {
-      _consultando = false;
+      if (_generacionConsulta == generacion) {
+        _generacionConsulta = null;
+        if (_avisoPendiente && generacion == _generacion) {
+          _avisoPendiente = false;
+          unawaited(_consultar());
+        }
+      }
     }
   }
 

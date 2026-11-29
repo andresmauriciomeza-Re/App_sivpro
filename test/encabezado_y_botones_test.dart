@@ -9,6 +9,8 @@ import 'package:sivpro_app/shared/app_header.dart';
 import 'package:sivpro_app/shared/medidas_accion.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 
@@ -217,11 +219,51 @@ void main() {
       oscuro: oscuro,
     );
     if (menu != null) {
-      await tester.ensureVisible(find.text(menu));
+      final flecha = find.byTooltip('Abrir $menu');
+      await tester.ensureVisible(flecha);
       await tester.pumpAndSettle();
-      await tester.tap(find.text(menu));
+      await tester.tap(flecha);
       await tester.pumpAndSettle();
     }
+  }
+
+  const recursoPorPantalla = {
+    'Dashboard': 'ventas',
+    'Gestión Compras': 'ordenes-compra',
+    'Proveedores': 'proveedores',
+    'Productos': 'categorias-productos',
+    'Ventas': 'ventas',
+    'Clientes': 'clientes',
+    'Indicadores': 'productos-no-conformes',
+    'Mi Perfil': 'empleados',
+  };
+  for (final (nombre, pantalla, menu, consulta) in pantallas) {
+    final recurso = recursoPorPantalla[nombre];
+    if (recurso == null) continue;
+    testWidgets('$nombre consulta sus datos al recibir $recurso', (
+      tester,
+    ) async {
+      final eventos = EventosFalsos()..instalar();
+      addTearDown(eventos.cerrar);
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta(usuarioJson(rol: 'Administrador'));
+      await entrar();
+      await abrir(tester, pantalla, menu);
+      final ruta = 'GET ${consulta ?? '/auth/me'}';
+      final antes = backend.a(ruta).length;
+      expect(antes, greaterThan(0));
+      TiempoReal.instance.iniciarSesion();
+      await tester.pump();
+
+      eventos.cambio(recurso, '1');
+      eventos.cambio(recurso, '2');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pumpAndSettle();
+
+      expect(backend.a(ruta), hasLength(antes + 1));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
   }
 
   for (final (nombre, pantalla, menu, consulta) in pantallas) {
@@ -322,7 +364,7 @@ void main() {
         'Órdenes de producción',
         [
           Icons.play_arrow,
-          Icons.block,
+          Icons.archive_outlined,
           Icons.edit_outlined,
           Icons.visibility_outlined,
         ],

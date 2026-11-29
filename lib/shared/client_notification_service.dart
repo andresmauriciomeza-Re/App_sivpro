@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'tiempo_real.dart';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -65,6 +66,11 @@ class ClientNotificationService with WidgetsBindingObserver {
     AuthService.instance.addListener(_alCambiarSesion);
     PedidosRepository.instance.addListener(_alCambiarPedidos);
     WidgetsBinding.instance.addObserver(this);
+    TiempoReal.instance.cambios.listen((cambio) {
+      if (cambio.recurso == null || cambio.recurso == 'ventas') {
+        unawaited(_consultar());
+      }
+    });
     _alCambiarSesion();
   }
 

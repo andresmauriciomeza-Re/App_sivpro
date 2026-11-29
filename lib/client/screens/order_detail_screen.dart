@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/tiempo_real.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -70,7 +71,7 @@ class _Detalle extends StatefulWidget {
   State<_Detalle> createState() => _DetalleState();
 }
 
-class _DetalleState extends State<_Detalle> {
+class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
   static const Color splashRojo = Color(0xE6C32828);
 
   final _repositorio = PedidosRepository.instance;
@@ -93,6 +94,14 @@ class _DetalleState extends State<_Detalle> {
     _recargar();
     _cargarImagenes();
     _ubicar();
+    escucharCambios(
+      {'ventas', 'productos'},
+      () => Future.wait([
+        _recargar(silenciosa: true),
+        _cargarImagenes(recargar: true),
+      ]),
+      ocupada: () => _cancelando,
+    );
   }
 
   @override
@@ -122,34 +131,42 @@ class _DetalleState extends State<_Detalle> {
         !resumen.hayComprobanteEnRevision;
   }
 
-  Future<void> _recargar() async {
+  Future<void> _recargar({
+    bool silenciosa = false,
+  }) => consultarUnaVez(() async {
     final id = _pedido.id;
     await Future.wait([
       _repositorio
           .obtener(id)
           .then((pedido) {
-            if (!mounted) return;
+            if (!aceptarRecarga(silenciosa)) return;
+            final cambio = _pedido.estadoCliente != pedido.estadoCliente;
             setState(() {
               _pedido = pedido;
               _iniciarCuenta(pedido.segundosRestantesAnulacion);
             });
+            if (silenciosa && cambio) {
+              _avisarCambioEstado(pedido);
+            }
           })
           .catchError((Object error) {
-            if (error is ApiException) _avisar(error.message);
+            if (!silenciosa && error is ApiException) _avisar(error.message);
           }),
       _repositorio
           .resumenPagos(id)
           .then((resumen) {
-            if (mounted) setState(() => _resumen = resumen);
+            if (aceptarRecarga(silenciosa)) setState(() => _resumen = resumen);
           })
           .catchError((Object _) {}),
     ]);
-  }
+  });
 
-  Future<void> _cargarImagenes() async {
+  Future<void> _cargarImagenes({bool recargar = false}) async {
     try {
-      final catalogo = await CatalogoRepository.instance.productos();
-      if (!mounted) return;
+      final catalogo = await CatalogoRepository.instance.productos(
+        recargar: recargar,
+      );
+      if (!aceptarRecarga(recargar)) return;
       setState(
         () => _productos = {
           for (final p in catalogo)
@@ -177,6 +194,22 @@ class _DetalleState extends State<_Detalle> {
     ScaffoldMessenger.of(
       context,
     ).mostrarMensaje(mensaje, tipo: tipo, sobreBarraPanel: false);
+  }
+
+  void _avisarCambioEstado(Pedido pedido) {
+    switch (pedido.estadoCliente) {
+      case 'Rechazado':
+        _avisar('Tu pedido fue rechazado');
+      case 'Aceptado':
+        _avisar('Tu pedido fue aceptado', TipoMensaje.exito);
+      default:
+        _avisar(
+          mensajeEstadoPedido(pedido) ?? 'Tu pedido cambió de estado.',
+          pedido.estadoCliente == 'Anulado'
+              ? TipoMensaje.error
+              : TipoMensaje.informacion,
+        );
+    }
   }
 
   void _refrescarLista() {

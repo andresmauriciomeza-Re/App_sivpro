@@ -54,7 +54,7 @@ class ModulesMenuScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(

@@ -18,6 +18,8 @@ import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/client/widgets/estado_pedido.dart';
 import 'package:sivpro_app/shared/client_notification_service.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
+import 'package:sivpro_app/shared/mensaje_app.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
@@ -82,6 +84,44 @@ void main() {
     ClientNotificationService.instance.limpiar();
     OrderDetailScreen.geocodificar = (_) async => null;
   });
+
+  for (final (estado, aviso, tipo, segundos) in [
+    ('Rechazado', 'Tu pedido fue rechazado', TipoMensaje.error, 180),
+    ('Aceptado', 'Tu pedido fue aceptado', TipoMensaje.exito, 0),
+  ]) {
+    testWidgets('detalle: ventas con ID nulo actualiza a $estado', (
+      tester,
+    ) async {
+      final eventos = EventosFalsos()..instalar();
+      addTearDown(eventos.cerrar);
+      final pendiente = ventaFila(segundos: 180);
+      backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(pendiente);
+      await _montar(tester, OrderDetailScreen(pedido: _pedido(pendiente)));
+      expect(find.text('¿Te arrepentiste del pedido?'), findsOneWidget);
+
+      TiempoReal.instance.iniciarSesion();
+      await tester.pump();
+      backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(
+        ventaFila(
+          estado: estado == 'Aceptado' ? 'Por entregar' : estado,
+          estadoCliente: estado,
+          segundos: segundos,
+        ),
+      );
+      eventos.cambio('ventas', null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pump();
+
+      expect(find.text(estado), findsWidgets);
+      expect(find.text(aviso), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+        tipo.color,
+      );
+      expect(find.text('¿Te arrepentiste del pedido?'), findsNothing);
+    });
+  }
 
   group('modelo', () {
     test('lee la fila de /ventas/mias con montos de texto', () {
@@ -167,6 +207,26 @@ void main() {
   });
 
   group('Mis pedidos', () {
+    testWidgets('recarga el estado al llegar un cambio de ventas', (
+      tester,
+    ) async {
+      final eventos = EventosFalsos()..instalar();
+      addTearDown(eventos.cerrar);
+      await _montar(tester, const MyOrdersScreen());
+      expect(find.text('Pendiente'), findsOneWidget);
+      TiempoReal.instance.iniciarSesion();
+      await tester.pump();
+
+      backend.rutas['GET /ventas/mias'] = (_) =>
+          respuesta([ventaFila(estado: 'Por entregar')]);
+      eventos.cambio('ventas', null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pump();
+
+      expect(find.text('Pendiente'), findsNothing);
+      expect(find.text('Por entregar'), findsOneWidget);
+    });
     testWidgets('lista real con estado, fecha, artículos y total', (
       tester,
     ) async {

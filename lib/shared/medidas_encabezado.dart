@@ -16,7 +16,6 @@ abstract final class MedidasEncabezado {
   static const double zonaFlecha = 48;
   static const double separacionFlecha = 4;
 
-  static const double campana = 38;
   static const double separacionCampana = 6;
 
   static const double avatar = 40;

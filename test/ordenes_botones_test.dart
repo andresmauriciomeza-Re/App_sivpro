@@ -8,12 +8,14 @@ import 'package:sivpro_app/shared/medidas_accion.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 
 const _iconos = {
   'Iniciar': Icons.play_arrow,
   'Completar': Icons.check,
-  'Dar de baja': Icons.block,
+  'Dar de baja': Icons.archive_outlined,
   'Editar': Icons.edit_outlined,
   'Detalle': Icons.visibility_outlined,
 };
@@ -48,12 +50,14 @@ void main() {
     double ancho = 412,
     double letra = 1,
     bool oscuro = false,
+    String rol = 'Administrador',
+    Map<String, dynamic>? orden,
   }) async {
     tester.view.physicalSize = Size(ancho, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     backend.loginComo(
-      'Administrador',
+      rol,
       permisos: [
         {
           'modulo': 'Producción',
@@ -64,9 +68,9 @@ void main() {
     );
     await AuthService.instance.login('ana@correo.com', 'Clave1234');
     backend.rutas['GET /ordenes-produccion'] = (_) =>
-        respuesta([_orden(estado)]);
+        respuesta([orden ?? _orden(estado)]);
     backend.rutas['GET /ordenes-produccion/1'] = (_) =>
-        respuesta(_orden(estado));
+        respuesta(orden ?? _orden(estado));
     await tester.pumpWidget(
       MaterialApp(
         theme: oscuro ? AppTheme.oscuro : AppTheme.claro,
@@ -80,13 +84,129 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Órdenes de producción'));
+    await tester.tap(find.byTooltip('Abrir Órdenes de producción'));
     await tester.pumpAndSettle();
   }
 
+  testWidgets('lista y detalle actualizan las acciones al cambiar la orden', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await abrirOrdenes(tester, 'Pendiente');
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    backend.rutas['GET /ordenes-produccion'] = (_) =>
+        respuesta([_orden('En proceso')]);
+    backend.rutas['GET /ordenes-produccion/1'] = (_) =>
+        respuesta(_orden('En proceso'));
+    eventos.cambio('ordenes-produccion', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Completar'), findsOneWidget);
+    expect(find.byTooltip('Iniciar'), findsNothing);
+
+    await tester.tap(find.byTooltip('Detalle'));
+    await tester.pumpAndSettle();
+    final consultas = backend.a('GET /ordenes-produccion/1').length;
+    backend.rutas['GET /ordenes-produccion/1'] = (_) =>
+        respuesta(_orden('Completada'));
+    eventos.cambio('ordenes-produccion', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(find.text('Completar'), findsNothing);
+    expect(backend.a('GET /ordenes-produccion/1'), hasLength(consultas + 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Empleado: en proceso mantiene el orden sin Editar', (
+    tester,
+  ) async {
+    await abrirOrdenes(tester, 'En proceso', rol: 'Empleado');
+    expect(_boton('Editar'), findsNothing);
+    final detalle = tester.getRect(_boton('Detalle'));
+    final completar = tester.getRect(_boton('Completar'));
+    final baja = tester.getRect(_boton('Dar de baja'));
+    expect(detalle.right, lessThan(completar.left));
+    expect(completar.right, lessThan(baja.left));
+    expect(
+      find.descendant(
+        of: _boton('Dar de baja'),
+        matching: find.byIcon(Icons.archive_outlined),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Completar preparación cierra el formulario y recarga la lista', (
+    tester,
+  ) async {
+    final orden = {
+      ..._orden('En proceso'),
+      'tipo': 'Preparacion',
+      'lineas': [
+        {
+          'id_detalle_op': 10,
+          'nombre': 'Salsa',
+          'unidad': 'kg',
+          'cantidad_estimada': 2,
+        },
+      ],
+    };
+    await abrirOrdenes(tester, 'En proceso', orden: orden);
+    backend.rutas['GET /ordenes-produccion/1/verificacion'] = (_) => respuesta({
+      'lineas': [
+        {'id_detalle_op': 10, 'cantidad_debida': 2},
+      ],
+    });
+    backend.rutas['POST /ordenes-produccion/1/completar'] = (_) {
+      final completada = {...orden, 'estado': 'Completada'};
+      backend.rutas['GET /ordenes-produccion'] = (_) => respuesta([completada]);
+      return respuesta(completada);
+    };
+
+    await tester.tap(_boton('Completar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final campo = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+    eventos.cambio('ordenes-produccion', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    expect(backend.a('GET /ordenes-produccion'), hasLength(1));
+    expect(find.text('Completar preparación'), findsOneWidget);
+
+    await tester.enterText(campo, '2');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Completar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+
+    expect(backend.a('POST /ordenes-produccion/1/completar'), hasLength(1));
+    expect(
+      backend.a('GET /ordenes-produccion').length,
+      greaterThanOrEqualTo(2),
+    );
+    expect(find.text('Completada'), findsWidgets);
+    expect(find.text('Orden completada.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   const casos = {
-    'Pendiente': ['Iniciar', 'Dar de baja', 'Editar', 'Detalle'],
-    'En proceso': ['Completar', 'Dar de baja', 'Editar', 'Detalle'],
+    'Pendiente': ['Detalle', 'Editar', 'Iniciar', 'Dar de baja'],
+    'En proceso': ['Detalle', 'Editar', 'Completar', 'Dar de baja'],
     'Completada': ['Detalle'],
     'Cancelada': ['Detalle'],
   };

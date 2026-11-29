@@ -30,6 +30,16 @@ class ApiClient {
   TokenProvider? tokenProvider;
   SessionExpiredHandler? onSessionExpired;
 
+  /// Abre un GET SSE con el cliente dedicado que controla la conexión.
+  Future<http.StreamedResponse> getEnFlujo(String path, http.Client cliente) {
+    final headers = <String, String>{'Accept': 'text/event-stream'};
+    _agregarToken(headers, true);
+    final request = http.Request('GET', Uri.parse('${ApiConfig.baseUrl}$path'))
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    return cliente.send(request);
+  }
+
   Future<dynamic> get(String path, {bool auth = true}) {
     return _send('GET', path, auth: auth);
   }

@@ -18,6 +18,7 @@ import 'package:sivpro_app/config/api_config.dart';
 import 'package:sivpro_app/network/api_client.dart';
 import 'package:sivpro_app/network/api_exception.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
@@ -143,6 +144,45 @@ void main() {
       ..limpiar()
       ..reloj = DateTime.now;
     CartService.instance.clear();
+  });
+
+  testWidgets('categoría recarga su recurso y conserva el scroll', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    var nombre = 'Pizza inicial';
+    backend.rutas['GET /productos'] = (_) => respuesta([
+      for (var i = 0; i < 80; i++) _fila(100 + i, '$nombre $i', 1),
+    ]);
+
+    await _montar(
+      tester,
+      const CategoryProductsScreen.catalogo(categoryName: 'Pizzas'),
+    );
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+    final posicion = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    posicion.jumpTo(600);
+    await tester.pumpAndSettle();
+
+    nombre = 'Pizza actualizada';
+    eventos.cambio('ventas', '81');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    expect(backend.a('GET /productos'), hasLength(1));
+
+    eventos.cambio('productos', '100');
+    eventos.cambio('categorias-productos', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+
+    expect(backend.a('GET /productos'), hasLength(2));
+    expect(posicion.pixels, 600);
+    expect(find.textContaining('Pizza actualizada'), findsWidgets);
   });
 
   group('modelo del catálogo', () {

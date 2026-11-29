@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/tiempo_real.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -148,7 +149,7 @@ class PurchasesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -157,7 +158,12 @@ class PurchasesScreen extends StatelessWidget {
               child: CuerpoConEncabezado(
                 encabezado: _buildHeader(context),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(
+                    ModuleCard.margenLateral,
+                    20,
+                    ModuleCard.margenLateral,
+                    20,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -177,7 +183,7 @@ class PurchasesScreen extends StatelessWidget {
                           fontSize: 15,
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: ModuleCard.separacion),
                       if (Permisos.comprasCompra) ...[
                         ModuleCard(
                           conOndas: true,
@@ -190,7 +196,7 @@ class PurchasesScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: ModuleCard.separacion),
                       ],
                       if (Permisos.comprasInsumos) ...[
                         ModuleCard(
@@ -205,7 +211,7 @@ class PurchasesScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: ModuleCard.separacion),
                       ],
                       if (Permisos.comprasProveedores)
                         ModuleCard(

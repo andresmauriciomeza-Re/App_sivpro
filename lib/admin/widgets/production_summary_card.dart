@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
+import '../../shared/tiempo_real.dart';
 import '../services/production_summary_service.dart';
 import '../../theme/paleta_app.dart';
 
@@ -12,7 +13,8 @@ class ProductionSummaryCard extends StatefulWidget {
   State<ProductionSummaryCard> createState() => _ProductionSummaryCardState();
 }
 
-class _ProductionSummaryCardState extends State<ProductionSummaryCard> {
+class _ProductionSummaryCardState extends State<ProductionSummaryCard>
+    with VistaTiempoReal<ProductionSummaryCard> {
   static const _page = Color(0xFFFFFBFA);
   static const _ink = Color(0xFF211616);
   static const _muted = Color(0xFF6E5A58);
@@ -27,22 +29,26 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({'ordenes-produccion'}, () => _load(silenciosa: true));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final summary = await ProductionSummaryService.instance.cargar();
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _summary = summary;
+        _error = null;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || silenciosa) return;
       setState(() {
         _loading = false;
         _error = error is ApiException
@@ -50,7 +56,7 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard> {
             : 'No se pudo cargar el resumen de producción.';
       });
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

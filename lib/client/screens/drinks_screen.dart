@@ -1,10 +1,12 @@
 import 'package:google_fonts/google_fonts.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/paleta_app.dart';
 import '../../theme/tema_panel.dart';
 import '../models/producto_catalogo.dart';
 import '../services/tipos_bebida.dart';
+import '../services/catalogo_repository.dart';
 import '../widgets/adiciones.dart';
 import '../widgets/imagen_producto.dart';
 
@@ -49,20 +51,35 @@ class _Bebidas extends StatefulWidget {
   State<_Bebidas> createState() => _BebidasState();
 }
 
-class _BebidasState extends State<_Bebidas> {
+class _BebidasState extends State<_Bebidas> with VistaTiempoReal<_Bebidas> {
   static const Color fondoClaro = Color(0xFFFCF7F5);
   static const Color splashRojo = Color(0xE6C32828);
 
   /// null = "Todas".
   TipoBebida? _filtro;
 
+  late List<ProductoCatalogo> _bebidas = widget.bebidas;
+
+  @override
+  void initState() {
+    super.initState();
+    escucharCambios({'productos', 'categorias-productos'}, _actualizarBebidas);
+  }
+
+  Future<void> _actualizarBebidas() async {
+    final productos = await CatalogoRepository.instance.productos(
+      recargar: true,
+    );
+    if (aceptarRecarga(true)) setState(() => _bebidas = bebidasDe(productos));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     // Solo los filtros que tienen al menos una bebida.
-    final presentes = {for (final b in widget.bebidas) tipoDeBebida(b.nombre)};
+    final presentes = {for (final b in _bebidas) tipoDeBebida(b.nombre)};
     final visibles = [
-      for (final b in widget.bebidas)
+      for (final b in _bebidas)
         if (_filtro == null || tipoDeBebida(b.nombre) == _filtro) b,
     ];
     final escala = MediaQuery.textScalerOf(context).scale(1);

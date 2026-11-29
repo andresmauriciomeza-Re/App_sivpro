@@ -9,11 +9,11 @@ class _ClientManagementScreen extends StatefulWidget {
       _ClientManagementScreenState();
 }
 
-class _ClientManagementScreenState extends State<_ClientManagementScreen> {
+class _ClientManagementScreenState extends State<_ClientManagementScreen>
+    with VistaTiempoReal<_ClientManagementScreen> {
   static const Color red = Color(0xFFC9151E);
   static const Color ink = Color(0xFF17243A);
   static const Color muted = Color(0xFF617492);
-  static const Color page = Color(0xFFFCFAF9);
 
   final _searchController = TextEditingController();
   String _statusFilter = 'Todos los estados';
@@ -26,6 +26,11 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({
+      'clientes',
+      'usuarios',
+      'ventas',
+    }, () => _load(silent: true, silenciosa: true));
   }
 
   @override
@@ -34,40 +39,42 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  Future<void> _load({bool silent = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        if (!silent) {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+        }
+        try {
+          final clients = await ClientsRepository.instance.listar();
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _clients = clients;
+            _loading = false;
+            _error = null;
+          });
+        } catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          final message = error is ApiException
+              ? error.message
+              : 'No se pudieron cargar los clientes.';
+          if (silent && _clients.isNotEmpty) {
+            ScaffoldMessenger.of(context).mostrarMensaje(
+              message,
+              tipo: TipoMensaje.error,
+              sobreBarraPanel: false,
+            );
+          } else {
+            setState(() {
+              _loading = false;
+              _error = message;
+            });
+          }
+        }
       });
-    }
-    try {
-      final clients = await ClientsRepository.instance.listar();
-      if (!mounted) return;
-      setState(() {
-        _clients = clients;
-        _loading = false;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is ApiException
-          ? error.message
-          : 'No se pudieron cargar los clientes.';
-      if (silent && _clients.isNotEmpty) {
-        ScaffoldMessenger.of(context).mostrarMensaje(
-          message,
-          tipo: TipoMensaje.error,
-          sobreBarraPanel: false,
-        );
-      } else {
-        setState(() {
-          _loading = false;
-          _error = message;
-        });
-      }
-    }
-  }
 
   List<Cliente> _filteredClients() {
     final query = _searchController.text;
@@ -107,7 +114,7 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen> {
   Widget build(BuildContext context) {
     final filtered = _filteredClients();
     return Scaffold(
-      backgroundColor: context.pal.fondo(page),
+      backgroundColor: context.pal.fondoPanel,
       bottomNavigationBar: _clientsBottomNavigation(context),
       body: SafeArea(
         bottom: false,
@@ -605,15 +612,37 @@ class _ClientStatusBadge extends StatelessWidget {
 }
 
 /// Detalle de solo lectura: los datos salen de la lista de clientes.
-class _ClientDetailScreen extends StatelessWidget {
+class _ClientDetailScreen extends StatefulWidget {
   const _ClientDetailScreen({required this.client});
 
   final Cliente client;
 
   @override
+  State<_ClientDetailScreen> createState() => _ClientDetailScreenState();
+}
+
+class _ClientDetailScreenState extends State<_ClientDetailScreen>
+    with VistaTiempoReal<_ClientDetailScreen> {
+  late Cliente client = widget.client;
+
+  @override
+  void initState() {
+    super.initState();
+    escucharCambios({'clientes', 'usuarios', 'ventas'}, _recargarCliente);
+  }
+
+  Future<void> _recargarCliente() async {
+    final clientes = await ClientsRepository.instance.listar();
+    final actualizado = clientes.where((c) => c.id == client.id).firstOrNull;
+    if (actualizado != null && aceptarRecarga(true)) {
+      setState(() => client = actualizado);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/permisos.dart';
@@ -29,7 +30,8 @@ class AdminDashboardScreen extends StatefulWidget {
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
-class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+class _AdminDashboardScreenState extends State<AdminDashboardScreen>
+    with VistaTiempoReal<AdminDashboardScreen> {
   List<Venta> _ventas = const [];
   bool _ventasLoading = false;
   String? _ventasError;
@@ -53,32 +55,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     _loadAll();
+    escucharCambios({'ventas', 'insumos'}, () => _loadAll(silenciosa: true));
   }
 
-  Future<void> _loadAll() {
-    return Future.wait([_loadVentas(), _loadInsumos()]);
-  }
+  Future<void> _loadAll({bool silenciosa = false}) => consultarUnaVez(
+    () => Future.wait([
+      _loadVentas(silenciosa: silenciosa),
+      _loadInsumos(silenciosa: silenciosa),
+    ]),
+  );
 
   Future<void> _refresh() async {
     setState(() => _refreshTick++);
     await _loadAll();
   }
 
-  Future<void> _loadVentas() async {
+  Future<void> _loadVentas({bool silenciosa = false}) async {
     if (!_puedeVentas) return;
-    setState(() {
-      _ventasLoading = true;
-      _ventasError = null;
-    });
+    if (!silenciosa) {
+      setState(() {
+        _ventasLoading = true;
+        _ventasError = null;
+      });
+    }
     try {
       final ventas = await VentasRepository.instance.listar();
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       PendingSalesService.instance.actualizarDesde(ventas);
       setState(() {
         _ventas = ventas;
         _ventasLoading = false;
+        _ventasError = null;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _ventasLoading = false;
@@ -89,20 +99,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
-  Future<void> _loadInsumos() async {
+  Future<void> _loadInsumos({bool silenciosa = false}) async {
     if (!_puedeInsumos) return;
-    setState(() {
-      _insumosLoading = true;
-      _insumosError = null;
-    });
+    if (!silenciosa) {
+      setState(() {
+        _insumosLoading = true;
+        _insumosError = null;
+      });
+    }
     try {
       final insumos = await InsumosRepository.instance.listar(estado: true);
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _insumos = insumos;
         _insumosLoading = false;
+        _insumosError = null;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _insumosLoading = false;
@@ -116,7 +130,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(page),
+      backgroundColor: context.pal.fondoPanel,
       bottomNavigationBar: _buildBottomNavigation(context),
       body: SafeArea(
         bottom: false,
@@ -294,8 +308,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     return [
       const SizedBox(height: 28),
-      if (_ventasError != null) _errorRow(_ventasError!, _loadVentas),
-      if (_insumosError != null) _errorRow(_insumosError!, _loadInsumos),
+      if (_ventasError != null)
+        _errorRow(_ventasError!, () => consultarUnaVez(_loadVentas)),
+      if (_insumosError != null)
+        _errorRow(_insumosError!, () => consultarUnaVez(_loadInsumos)),
       SummaryCardsGrid(cards: cards),
     ];
   }

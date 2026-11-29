@@ -13,6 +13,8 @@ import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 
@@ -114,6 +116,36 @@ void main() {
     await _montar(tester);
     expect(find.text('Hola, Ana Pérez'), findsOneWidget);
   });
+
+  testWidgets(
+    'Inicio actualiza las destacadas y conserva los datos ante un error',
+    (tester) async {
+      final eventos = EventosFalsos()..instalar();
+      addTearDown(eventos.cerrar);
+      await _montar(tester);
+      expect(find.text('Pizza Pollo'), findsOneWidget);
+      TiempoReal.instance.iniciarSesion();
+      await tester.pump();
+
+      backend.rutas['GET /productos'] = (_) =>
+          errorBackend(503, 'Sin catálogo');
+      eventos.cambio('productos', '1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin catálogo'), findsNothing);
+      expect(find.text('Pizza Pollo'), findsOneWidget);
+
+      backend.rutas['GET /productos'] = (_) =>
+          respuesta([filaCatalogo(2, 'Pizza Hawaiana', 1)]);
+      eventos.cambio('categorias-productos', '1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pumpAndSettle();
+      expect(find.text('Pizza Pollo'), findsNothing);
+      expect(find.text('Pizza Hawaiana'), findsOneWidget);
+    },
+  );
 
   group('destacadas', () {
     testWidgets('las dos primeras Favoritas con imagen real y precio', (

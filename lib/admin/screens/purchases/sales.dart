@@ -24,7 +24,7 @@ class SalesScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
 
       body: SafeArea(
         bottom: false,
@@ -35,7 +35,12 @@ class SalesScreen extends StatelessWidget {
               child: CuerpoConEncabezado(
                 encabezado: _buildHeader(context),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(
+                    ModuleCard.margenLateral,
+                    20,
+                    ModuleCard.margenLateral,
+                    20,
+                  ),
 
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,6 +74,7 @@ class SalesScreen extends StatelessWidget {
 
                       for (var i = 0; i < modules.length; i++) ...[
                         ModuleCard(
+                          conOndas: true,
                           icon: modules[i].icon,
                           title: modules[i].title,
                           description: modules[i].description,
@@ -83,7 +89,8 @@ class SalesScreen extends StatelessWidget {
                           ),
                         ),
 
-                        if (i != modules.length - 1) const SizedBox(height: 24),
+                        if (i != modules.length - 1)
+                          const SizedBox(height: ModuleCard.separacion),
                       ],
                     ],
                   ),
@@ -201,7 +208,8 @@ class _SalesManagementScreen extends StatefulWidget {
   State<_SalesManagementScreen> createState() => _SalesManagementScreenState();
 }
 
-class _SalesManagementScreenState extends State<_SalesManagementScreen> {
+class _SalesManagementScreenState extends State<_SalesManagementScreen>
+    with VistaTiempoReal<_SalesManagementScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   late EstadoVenta? _estadoFilter = widget.estadoInicial; // null = todos
@@ -213,6 +221,7 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({'ventas'}, () => _load(silent: true, silenciosa: true));
   }
 
   @override
@@ -221,39 +230,41 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  Future<void> _load({bool silent = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        if (!silent) {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+        }
+        try {
+          final sales = await VentasRepository.instance.listar();
+          if (!aceptarRecarga(silenciosa)) return;
+          PendingSalesService.instance.actualizarDesde(sales);
+          setState(() {
+            _sales = sales;
+            _loading = false;
+            _error = null;
+          });
+        } catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          final message = error is ApiException
+              ? error.message
+              : 'No se pudieron cargar las ventas.';
+          if (silent && _sales.isNotEmpty) {
+            ScaffoldMessenger.of(
+              context,
+            ).mostrarMensaje(message, tipo: TipoMensaje.error);
+          } else {
+            setState(() {
+              _loading = false;
+              _error = message;
+            });
+          }
+        }
       });
-    }
-    try {
-      final sales = await VentasRepository.instance.listar();
-      if (!mounted) return;
-      PendingSalesService.instance.actualizarDesde(sales);
-      setState(() {
-        _sales = sales;
-        _loading = false;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is ApiException
-          ? error.message
-          : 'No se pudieron cargar las ventas.';
-      if (silent && _sales.isNotEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).mostrarMensaje(message, tipo: TipoMensaje.error);
-      } else {
-        setState(() {
-          _loading = false;
-          _error = message;
-        });
-      }
-    }
-  }
 
   int get _pendingCount =>
       _sales.where((s) => s.estado == EstadoVenta.porVerificar).length;
@@ -271,7 +282,7 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -619,7 +630,8 @@ class _SaleDetailScreen extends StatefulWidget {
   State<_SaleDetailScreen> createState() => _SaleDetailScreenState();
 }
 
-class _SaleDetailScreenState extends State<_SaleDetailScreen> {
+class _SaleDetailScreenState extends State<_SaleDetailScreen>
+    with VistaTiempoReal<_SaleDetailScreen> {
   late Venta _sale = widget.sale;
   DateTime _fetchedAt = DateTime.now();
   bool _loading = true;
@@ -647,21 +659,28 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
   void initState() {
     super.initState();
     _refresh();
+    escucharCambios({'ventas'}, () => _refresh(silenciosa: true));
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`
   /// (que además trae el comprobante de cada pago).
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _refresh({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final fresh = await VentasRepository.instance.obtener(widget.sale.id);
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       _aplicar(fresh);
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -670,8 +689,8 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
             : 'No se pudo actualizar el detalle.';
       });
     }
-    await _cargarResumen();
-  }
+    await _cargarResumen(silenciosa: silenciosa);
+  });
 
   void _aplicar(Venta fresh) {
     setState(() {
@@ -681,9 +700,9 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
     widget.onUpdated(fresh);
   }
 
-  Future<void> _cargarResumen() async {
+  Future<void> _cargarResumen({bool silenciosa = false}) async {
     if (!_canEdit || !_enVerificacion) {
-      if (mounted) {
+      if (aceptarRecarga(silenciosa)) {
         setState(() {
           _resumen = null;
           _resumenError = null;
@@ -693,13 +712,13 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
     }
     try {
       final resumen = await VentasRepository.instance.resumenPagos(_sale.id);
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _resumen = resumen;
         _resumenError = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || silenciosa) return;
       setState(() {
         _resumenError = error is ApiException
             ? error.message
@@ -851,7 +870,7 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen> {
   Widget build(BuildContext context) {
     final s = _sale;
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -1481,21 +1500,25 @@ class _SaleActionDialogState extends State<_SaleActionDialog> {
       _error = null;
       _faltantes = const [];
     });
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       await widget.onSubmit(motivo, monto);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (!mounted || ruta?.isCurrent == false) return;
+      navegador.pop(true);
     } on ApiException catch (error) {
-      if (mounted) {
+      if (mounted && ruta?.isActive != false) {
         setState(() {
           _error = error.message;
           _faltantes = FaltanteStock.desde(error);
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo completar la acción.');
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = 'No se pudo completar la acción.');
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && ruta?.isActive != false) setState(() => _saving = false);
     }
   }
 

@@ -10,7 +10,10 @@ import 'sales_pending_badge.dart';
 /// Campana del encabezado del panel: abre Notificaciones y muestra cuántas
 /// hay sin leer (hasta "9+").
 class CampanaNotificaciones extends StatelessWidget {
-  const CampanaNotificaciones({super.key, this.diametro = MedidasEncabezado.campana});
+  const CampanaNotificaciones({
+    super.key,
+    this.diametro = MedidasEncabezado.avatar,
+  });
 
   /// Diámetro del círculo (la zona táctil es de al menos 44 × 44).
   final double diametro;
@@ -18,6 +21,10 @@ class CampanaNotificaciones extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final anchoTactil = diametro < 44 ? 44.0 : diametro;
+    final margen = (anchoTactil - diametro) / 2;
+    // Compensa el píxel extra de radio y conserva el hueco con el avatar.
+    final margenDerecho = margen + 1;
     return ValueListenableBuilder<int>(
       valueListenable: NotificacionesRepository.instance.conteoNoLeidas,
       builder: (context, sinLeer, _) => Semantics(
@@ -32,32 +39,36 @@ class CampanaNotificaciones extends StatelessWidget {
             MaterialPageRoute(builder: (_) => const NotificacionesScreen()),
           ),
           child: SizedBox(
-            width: diametro < 44 ? 44 : diametro,
-            height: 44,
+            width: anchoTactil,
+            height: anchoTactil,
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.center,
               children: [
-                Container(
-                  width: diametro,
-                  height: diametro,
-                  decoration: BoxDecoration(
-                    color: pal.tarjeta(AppColors.page),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: pal.borde(AppColors.headerDivider),
+                Positioned(
+                  top: margen,
+                  right: margenDerecho,
+                  child: Container(
+                    width: diametro,
+                    height: diametro,
+                    decoration: BoxDecoration(
+                      color: pal.tarjeta(AppColors.page),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: pal.borde(AppColors.headerDivider),
+                      ),
                     ),
-                  ),
-                  child: Icon(
-                    Icons.notifications_none,
-                    color: pal.texto(AppColors.ink),
-                    size: diametro * 0.55,
+                    child: Icon(
+                      Icons.notifications_none,
+                      color: pal.texto(AppColors.ink),
+                      size: diametro * 0.55,
+                    ),
                   ),
                 ),
                 if (sinLeer > 0)
                   Positioned(
-                    top: 0,
-                    right: -4,
+                    top: margen,
+                    right: margenDerecho - 6,
                     child: SalesPendingBadge(count: sinLeer, tope: 9),
                   ),
               ],

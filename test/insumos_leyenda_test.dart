@@ -6,6 +6,8 @@ import 'package:sivpro_app/auth/auth_service.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 
 Map<String, dynamic> _insumo(
@@ -100,6 +102,40 @@ void main() {
     await AuthService.instance.login('admin@correo.com', 'Clave1234');
   });
   tearDown(() => AuthService.instance.logout());
+
+  testWidgets('lista y detalle reciben cambios de insumos', (tester) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await _montar(tester);
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    final nuevo = _insumo(1, 'Leche', actual: '3');
+    backend.rutas['GET /insumos'] = (_) => respuesta([nuevo]);
+    backend.rutas['GET /insumos/1'] = (_) => respuesta(nuevo);
+    eventos.cambio('insumos', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('Stock 3 de mínimo 4: bajo el mínimo'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Leche'));
+    await tester.pumpAndSettle();
+    backend.rutas['GET /insumos/1'] = (_) =>
+        respuesta(_insumo(1, 'Leche', actual: '0'));
+    eventos.cambio('insumos', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel('Stock 0 de mínimo 4: agotado'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('la leyenda aparece una sola vez con cada filtro', (
     tester,

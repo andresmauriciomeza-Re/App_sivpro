@@ -122,7 +122,7 @@ void main() {
       MaterialApp(theme: AppTheme.claro, home: const ProductionModulesScreen()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Productos'));
+    await tester.tap(find.byTooltip('Abrir Productos'));
     await tester.pumpAndSettle();
   }
 
@@ -274,7 +274,6 @@ void main() {
     // Los únicos con diseño propio, pendientes de decidir si se unifican.
     const conDisenoPropio = {
       'lib/auth/aviso_auth.dart',
-      'lib/auth/session_manager.dart',
       'lib/client/screens/product_detail_screen.dart',
       'lib/client/widgets/bottom_nav.dart',
       'lib/shared/mensaje_app.dart',
