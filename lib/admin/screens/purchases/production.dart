@@ -430,13 +430,30 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
     }
   }
 
+  Future<T?> _mostrarDialogoOrden<T>({
+    required WidgetBuilder builder,
+    bool barrierDismissible = true,
+  }) async {
+    ModalRoute<T>? ruta;
+    final resultado = await showDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (dialogContext) {
+        ruta = ModalRoute.of<T>(dialogContext);
+        return builder(dialogContext);
+      },
+    );
+    // El pop entrega el resultado antes de desmontar los campos.
+    await ruta?.completed;
+    return resultado;
+  }
+
   Future<bool> _confirm(
     String title,
     String message,
     String confirmLabel,
   ) async {
-    final ok = await showDialog<bool>(
-      context: context,
+    final ok = await _mostrarDialogoOrden<bool>(
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
         content: Text(message),
@@ -457,8 +474,7 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
 
   /// Edita la orden (observación, fecha/hora o tiempo según tipo y estado).
   Future<void> _editOrder(OrdenProduccion order) async {
-    final saved = await showDialog<bool>(
-      context: context,
+    final saved = await _mostrarDialogoOrden<bool>(
       barrierDismissible: false,
       builder: (_) => _OrderEditDialog(order: order, isAdmin: _isAdminRole()),
     );
@@ -504,6 +520,7 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
       } else {
         final verification = await ProductionRepository.instance
             .obtenerVerificacion(order.id);
+        if (!mounted) return;
         final hasSizedProducts = order.lineas.any(
           (line) =>
               line.idProducto != null &&
@@ -512,8 +529,9 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
         final products = hasSizedProducts
             ? await ProductsRepository.instance.listar()
             : const <ProductoGestion>[];
+        if (!mounted) return;
         final payload = await _completionDialog(order, verification, products);
-        if (payload == null) return;
+        if (payload == null || !mounted) return;
         await ProductionRepository.instance.completar(order.id, body: payload);
       }
       if (!mounted) return;
@@ -582,8 +600,7 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
     String? validationMessage;
 
     try {
-      return await showDialog<Map<String, Object?>>(
-        context: context,
+      return await _mostrarDialogoOrden<Map<String, Object?>>(
         barrierDismissible: false,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
@@ -739,8 +756,7 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
   }
 
   Future<void> _askDarBaja(OrdenProduccion order) async {
-    final data = await showDialog<Map<String, String>>(
-      context: context,
+    final data = await _mostrarDialogoOrden<Map<String, String>>(
       builder: (_) => _DarBajaDialog(orderId: order.id),
     );
     if (data == null || !mounted) return;
@@ -1187,14 +1203,22 @@ class _OrderActions extends StatelessWidget {
         canEdit &&
         (pendiente || (order.tipo == 'Pedido' && enProceso && _isAdminRole()));
 
+    final editar = puedeEditar
+        ? _accion(Icons.edit_outlined, 'Editar', onEdit)
+        : null;
     final acciones = [
+      if (onDetail != null)
+        _accion(Icons.visibility_outlined, 'Detalle', onDetail),
+      if (soloIconos && editar != null) editar,
       if (canEdit && pendiente) _accion(Icons.play_arrow, 'Iniciar', onStart),
       if (canEdit && enProceso) _accion(Icons.check, 'Completar', onComplete),
       if (canEdit && (pendiente || enProceso))
-        _accion(Icons.block, 'Dar de baja', onDarBaja),
-      if (puedeEditar) _accion(Icons.edit_outlined, 'Editar', onEdit),
-      if (onDetail != null)
-        _accion(Icons.visibility_outlined, 'Detalle', onDetail),
+        _accion(
+          soloIconos ? Icons.archive_outlined : Icons.block,
+          'Dar de baja',
+          onDarBaja,
+        ),
+      if (!soloIconos && editar != null) editar,
     ];
 
     return Wrap(
@@ -1388,6 +1412,8 @@ class _OrderEditDialogState extends State<_OrderEditDialog> {
       _saving = true;
       _error = null;
     });
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       await ProductionRepository.instance.actualizar(
         _order.id,
@@ -1395,14 +1421,18 @@ class _OrderEditDialogState extends State<_OrderEditDialog> {
         tipo: _order.tipo,
         estado: _order.estado,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (!mounted || ruta?.isCurrent == false) return;
+      navegador.pop(true);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = error.message);
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo guardar la orden.');
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = 'No se pudo guardar la orden.');
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && ruta?.isActive != false) setState(() => _saving = false);
     }
   }
 

@@ -1500,21 +1500,25 @@ class _SaleActionDialogState extends State<_SaleActionDialog> {
       _error = null;
       _faltantes = const [];
     });
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       await widget.onSubmit(motivo, monto);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      if (!mounted || ruta?.isCurrent == false) return;
+      navegador.pop(true);
     } on ApiException catch (error) {
-      if (mounted) {
+      if (mounted && ruta?.isActive != false) {
         setState(() {
           _error = error.message;
           _faltantes = FaltanteStock.desde(error);
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo completar la acción.');
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = 'No se pudo completar la acción.');
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && ruta?.isActive != false) setState(() => _saving = false);
     }
   }
 

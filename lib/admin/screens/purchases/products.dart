@@ -1805,20 +1805,26 @@ class _ProductEditScreenState extends State<_ProductEditScreen> {
       return;
     }
 
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       setState(() => _saving = true);
       final updated = await ProductsRepository.instance.actualizar(
         int.parse(widget.product.id),
         edicion.cuerpo,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(_Product.fromApi(updated));
+      if (!mounted || ruta?.isActive == false) return;
+      if (ruta?.isCurrent == false) {
+        setState(() => _saving = false);
+        return;
+      }
+      navegador.pop(_Product.fromApi(updated));
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || ruta?.isActive == false) return;
       setState(() => _saving = false);
       _avisar(error.message);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || ruta?.isActive == false) return;
       setState(() => _saving = false);
       _avisar('No se pudo completar la operación.');
     }

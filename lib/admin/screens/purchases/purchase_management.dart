@@ -896,19 +896,25 @@ class _AnularCompraDialogState extends State<_AnularCompraDialog> {
       _saving = true;
       _error = null;
     });
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       final updated = await PurchasesRepository.instance.anular(
         widget.purchase.id,
         motivo,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(updated);
+      if (!mounted || ruta?.isCurrent == false) return;
+      navegador.pop(updated);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = error.message);
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo anular la compra.');
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = 'No se pudo anular la compra.');
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && ruta?.isActive != false) setState(() => _saving = false);
     }
   }
 

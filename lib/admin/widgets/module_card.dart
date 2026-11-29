@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -119,9 +120,11 @@ class ModuleCard extends StatelessWidget {
     final pal = context.pal;
     final rojo = pal.rojo(const Color(0xFFA7282D));
     final sangria = _anchoBarra + _separacionBarra;
+    final alto = altoComun(context);
+    final texto = _distribuirTexto(context, title, description, alto);
     return IntrinsicHeight(
       child: Container(
-        constraints: BoxConstraints(minHeight: altoComun(context)),
+        constraints: BoxConstraints(minHeight: alto),
         width: double.infinity,
         clipBehavior: Clip.antiAlias,
         // Compensa el borde claro más fino para conservar la posición del contenido.
@@ -181,7 +184,7 @@ class ModuleCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  const SizedBox(height: _espacioIconoTitulo),
+                  SizedBox(height: _espacioIconoTitulo + texto.bajadaTitulo),
                   Row(
                     children: [
                       Container(
@@ -195,16 +198,22 @@ class ModuleCard extends StatelessWidget {
                       ),
                       const SizedBox(width: _separacionBarra),
                       Expanded(
-                        child: Semantics(
-                          container: true,
-                          child: _titulo(context),
+                        child: Padding(
+                          padding: EdgeInsets.only(right: texto.reservaTitulo),
+                          child: Semantics(
+                            container: true,
+                            child: _titulo(context),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: _espacioTituloDescripcion),
                   Padding(
-                    padding: EdgeInsets.only(left: sangria),
+                    padding: EdgeInsets.only(
+                      left: sangria,
+                      right: texto.reservaDescripcion,
+                    ),
                     child: Semantics(
                       container: true,
                       child: Text(
@@ -227,13 +236,11 @@ class ModuleCard extends StatelessWidget {
 
   /// Ancho disponible para el título y la descripción: la pantalla menos los
   /// márgenes de la lista y de la tarjeta, el borde y la barra.
+  static double _anchoLienzo(BuildContext context) =>
+      MediaQuery.sizeOf(context).width - 2 * margenLateral - 2 * _borde;
+
   static double _anchoTexto(BuildContext context) =>
-      MediaQuery.sizeOf(context).width -
-      2 * margenLateral -
-      2 * _borde -
-      2 * _relleno -
-      _anchoBarra -
-      _separacionBarra;
+      _anchoLienzo(context) - 2 * _relleno - _anchoBarra - _separacionBarra;
 
   /// Tamaño de [texto] como lo pintará [Text]: con el estilo que hereda del
   /// tema y la letra del sistema.
@@ -287,37 +294,114 @@ class ModuleCard extends StatelessWidget {
   /// Producción y Ventas): el que necesita la de más texto. Depende del ancho
   /// de la pantalla y de la letra, no de cuántas tarjetas haya.
   static double altoComun(BuildContext context) {
-    final ancho = _anchoTexto(context);
-    var altoTexto = 0.0;
+    var alto = 0.0;
     for (final (titulo, descripcion) in _textosConOndas) {
-      final altoTitulo = _medir(
-        context,
-        titulo,
-        _estiloTitulo(context, titulo),
-        titulo.contains(' ') ? ancho : double.infinity,
-      ).height;
-      final altoDescripcion = _medir(
-        context,
-        descripcion,
-        _estiloDescripcion(context),
-        ancho,
-      ).height;
-      final altoTarjeta = (altoTitulo > 32 ? altoTitulo : 32) + altoDescripcion;
-      if (altoTarjeta > altoTexto) altoTexto = altoTarjeta;
+      alto = math.max(
+        alto,
+        _distribuirTexto(
+          context,
+          titulo,
+          descripcion,
+          altoMinimoConOndas,
+        ).altoNecesario,
+      );
     }
-    const resto =
-        2 * _borde +
-        _rellenoSuperior +
-        _cuadroIcono +
-        _espacioIconoTitulo +
-        _espacioTituloDescripcion +
-        _espacioDescripcionFlecha +
-        _ladoFlecha +
-        _rellenoInferior;
-    final alto = resto + altoTexto;
     return alto > altoMinimoConOndas
         ? alto.ceilToDouble() + 2
         : altoMinimoConOndas;
+  }
+
+  static ({
+    double reservaTitulo,
+    double reservaDescripcion,
+    double bajadaTitulo,
+    double altoNecesario,
+  })
+  _distribuirTexto(
+    BuildContext context,
+    String titulo,
+    String descripcion,
+    double alto,
+  ) {
+    final lienzo = Size(_anchoLienzo(context), alto - 2 * _borde);
+    final puntos = _OndasPainter.limitesPuntos(lienzo);
+    final anchoTexto = _anchoTexto(context);
+    final reserva = math.max(0.0, lienzo.width - _relleno - puntos.left + 12);
+    final anchoReservado = anchoTexto - reserva;
+    final estiloTitulo = _estiloTitulo(context, titulo);
+    final variasPalabras = titulo.contains(' ');
+    final medidaNatural = _medir(context, titulo, estiloTitulo);
+    final medidaReservada = _medir(
+      context,
+      titulo,
+      estiloTitulo,
+      anchoReservado,
+    );
+    final medidaCompleta = variasPalabras
+        ? _medir(context, titulo, estiloTitulo, anchoTexto)
+        : medidaNatural;
+    // Si el hueco fuerza tres líneas y el ancho completo admite dos,
+    // el título puede bajar debajo de los puntos sin reducir la letra.
+    final cabeTitulo =
+        titulo
+            .split(' ')
+            .every(
+              (palabra) =>
+                  _medir(context, palabra, estiloTitulo).width <=
+                  anchoReservado,
+            ) &&
+        (medidaReservada.height <= 2 * medidaNatural.height ||
+            medidaCompleta.height > 2 * medidaNatural.height);
+    final medidaTitulo = cabeTitulo ? medidaReservada : medidaCompleta;
+    final altoFilaTitulo = math.max(32.0, medidaTitulo.height);
+
+    const inicioTitulo = _rellenoSuperior + _cuadroIcono + _espacioIconoTitulo;
+    final bajadaTitulo = cabeTitulo
+        ? 0.0
+        : math.max(0.0, puntos.bottom - inicioTitulo + 1);
+    final inicioDescripcion =
+        inicioTitulo +
+        bajadaTitulo +
+        altoFilaTitulo +
+        _espacioTituloDescripcion;
+    const pie = _espacioDescripcionFlecha + _ladoFlecha + _rellenoInferior;
+    final estiloDescripcion = _estiloDescripcion(context);
+    final altoDescripcionCompleta = _medir(
+      context,
+      descripcion,
+      estiloDescripcion,
+      anchoTexto,
+    ).height;
+    // Los dos Spacer se reparten el sobrante por igual.
+    final sobrante = math.max(
+      0.0,
+      lienzo.height - inicioDescripcion - altoDescripcionCompleta - pie,
+    );
+    final reservaDescripcion = inicioDescripcion + sobrante / 2 < puntos.bottom
+        ? reserva
+        : 0.0;
+    final altoCompleto = inicioDescripcion + altoDescripcionCompleta + pie;
+    final distanciaPuntos = math.max(0.0, puntos.bottom - inicioDescripcion);
+    // Con ancho completo, la mitad del espacio adicional queda sobre el título.
+    final altoNecesario = distanciaPuntos == 0
+        ? altoCompleto
+        : math.min(
+            altoCompleto + 2 * distanciaPuntos,
+            inicioDescripcion +
+                _medir(
+                  context,
+                  descripcion,
+                  estiloDescripcion,
+                  anchoReservado,
+                ).height +
+                pie,
+          );
+    return (
+      reservaTitulo: cabeTitulo ? reserva : 0,
+      reservaDescripcion: reservaDescripcion,
+      bajadaTitulo: bajadaTitulo,
+      altoNecesario: 2 * _borde + altoNecesario,
+    );
   }
 
   /// Pares de texto de los tres hubs para medir cada tarjeta completa.
@@ -562,6 +646,17 @@ class _OndasPainter extends CustomPainter {
   Color get _claro => tenue ? const Color(0xFFFFC9D5) : const Color(0xFFF8D7D2);
   Color get _medio => tenue ? const Color(0xFFFF98AE) : const Color(0xFFF6CFCA);
   static const Color _fuerteOscuro = Color(0xFFF65F80);
+  static const double _xPuntos = 0.765;
+  static const double _yPuntos = 0.265;
+  static const double _pasoPuntos = 0.047;
+  static const double _radioPunto = 0.0085;
+
+  static Rect limitesPuntos(Size size) => Rect.fromLTRB(
+    size.width * (_xPuntos - _radioPunto),
+    size.width * _yPuntos - size.width * _radioPunto,
+    size.width * (_xPuntos + 3 * _pasoPuntos + _radioPunto),
+    size.width * (_yPuntos + 2 * _pasoPuntos) + size.width * _radioPunto,
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -688,8 +783,11 @@ class _OndasPainter extends CustomPainter {
     for (var fila = 0; fila < 3; fila++) {
       for (var columna = 0; columna < 4; columna++) {
         canvas.drawCircle(
-          Offset(w * 0.765 + columna * w * 0.047, w * 0.265 + fila * w * 0.047),
-          w * 0.0085,
+          Offset(
+            w * _xPuntos + columna * w * _pasoPuntos,
+            w * _yPuntos + fila * w * _pasoPuntos,
+          ),
+          w * _radioPunto,
           punto,
         );
       }

@@ -441,6 +441,27 @@ void main() {
           );
           for (final (i, caja) in cajas.indexed) {
             expect(caja.height, altoEsperado, reason: '$nombre $i');
+            final tarjeta = cartas.at(i);
+            final modulo = tester.widget<ModuleCard>(tarjeta);
+            final lienzo = tester.getRect(
+              find.descendant(of: tarjeta, matching: ondas),
+            );
+            final izquierdaPuntos =
+                lienzo.left + lienzo.width * (0.765 - 0.0085);
+            final piePuntos =
+                lienzo.top + lienzo.width * (0.265 + 2 * 0.047 + 0.0085);
+            for (final texto in [modulo.title, modulo.description]) {
+              final cajaTexto = tester.getRect(
+                find.descendant(of: tarjeta, matching: find.text(texto)),
+              );
+              if (cajaTexto.top < piePuntos) {
+                expect(
+                  cajaTexto.right,
+                  lessThanOrEqualTo(izquierdaPuntos - 12 + 0.01),
+                  reason: texto,
+                );
+              }
+            }
             tamanos['$nombre $i'] = caja.size;
             margenes.add(caja.left);
             if (i > 0) huecos.add(caja.top - cajas[i - 1].bottom);
@@ -453,9 +474,6 @@ void main() {
         expect(tamano.width, ancho - 40);
         expect(ModuleCard.altoMinimoConOndas, 282);
         expect(tamano.height, greaterThanOrEqualTo(282));
-        if (letra == 1 && ancho >= 360) {
-          expect(tamano.height, lessThan(364));
-        }
         if (letra == 1.3) {
           expect(tamano.height, greaterThan(282));
         }

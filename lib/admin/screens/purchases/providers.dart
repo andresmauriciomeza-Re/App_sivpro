@@ -1210,6 +1210,8 @@ class _ProviderEditScreenState extends State<_ProviderEditScreen> {
       _saving = true;
       _error = null;
     });
+    final navegador = Navigator.of(context);
+    final ruta = ModalRoute.of(context);
     try {
       final changes = <String, String?>{
         for (final spec in _specs)
@@ -1219,14 +1221,18 @@ class _ProviderEditScreenState extends State<_ProviderEditScreen> {
         widget.provider.id,
         changes,
       );
-      if (!mounted) return;
-      Navigator.of(context).pop(updated);
+      if (!mounted || ruta?.isCurrent == false) return;
+      navegador.pop(updated);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = error.message);
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo guardar el proveedor.');
+      if (mounted && ruta?.isActive != false) {
+        setState(() => _error = 'No se pudo guardar el proveedor.');
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && ruta?.isActive != false) setState(() => _saving = false);
     }
   }
 }

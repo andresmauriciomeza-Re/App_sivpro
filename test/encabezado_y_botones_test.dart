@@ -364,7 +364,7 @@ void main() {
         'Órdenes de producción',
         [
           Icons.play_arrow,
-          Icons.block,
+          Icons.archive_outlined,
           Icons.edit_outlined,
           Icons.visibility_outlined,
         ],

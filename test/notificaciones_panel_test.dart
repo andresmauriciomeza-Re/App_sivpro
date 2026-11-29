@@ -611,9 +611,27 @@ void main() {
               tester.getSize(avatar.first),
               const Size.square(MedidasEncabezado.avatar),
             );
+            final circuloCampana = find
+                .ancestor(
+                  of: find.descendant(
+                    of: campana,
+                    matching: find.byIcon(Icons.notifications_none),
+                  ),
+                  matching: find.byType(Container),
+                )
+                .first;
             expect(
-              tester.widget<CampanaNotificaciones>(campana).diametro,
-              MedidasEncabezado.campana,
+              tester.getSize(circuloCampana),
+              tester.getSize(avatar.first),
+            );
+            expect(
+              tester.getCenter(circuloCampana).dy,
+              tester.getCenter(avatar.first).dy,
+            );
+            expect(
+              tester.getRect(avatar.first).left -
+                  tester.getRect(circuloCampana).right,
+              9,
             );
           }
         });
