@@ -24,12 +24,26 @@ class _Android {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
+          const MethodChannel('sivpro/campana_notificaciones'),
+          (llamada) async {
+            expect(llamada.method, 'sonar');
+            tonosAlternos++;
+            return null;
+          },
+        );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
           const MethodChannel('dexterous.com/flutter/local_notifications'),
           (llamada) async {
             final datos = llamada.arguments;
             if (llamada.method == 'show') {
+              if (fallaPublicacion) {
+                throw PlatformException(code: 'publicacion_fallida');
+              }
+              final detalles = (datos as Map)['platformSpecifics'] as Map;
+              silenciosas.add(detalles['silent'] == true);
               mostradas.add((
-                id: (datos as Map)['id'] as int,
+                id: datos['id'] as int,
                 titulo: datos['title'] as String,
                 cuerpo: datos['body'] as String,
                 payload: datos['payload'] as String,
@@ -49,6 +63,9 @@ class _Android {
   final mostradas =
       <({int id, String titulo, String cuerpo, String payload})>[];
   final canceladas = <int>[];
+  final silenciosas = <bool>[];
+  int tonosAlternos = 0;
+  bool fallaPublicacion = false;
 
   void olvidar() {
     mostradas.clear();
@@ -130,6 +147,46 @@ void main() {
     await _local.desdeInsumos(insumos);
     await pumpEventQueue();
   }
+
+  test('solo una publicacion suena por grupo en primer plano', () async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    final anterior = binding.lifecycleState;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() {
+      if (anterior == null) {
+        binding.resetInternalState();
+      } else {
+        binding.handleAppLifecycleStateChanged(anterior);
+      }
+    });
+    await entrar();
+    await consultar([_venta(1)], const []);
+    expect(android.silenciosas, [true]);
+
+    await consultar([_venta(1), _venta(2), _venta(3)], const []);
+    expect(android.silenciosas, [true, false, true]);
+    expect(android.tonosAlternos, 0);
+  });
+
+  test('el tono alterno se usa una vez si falla la publicacion', () async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    final anterior = binding.lifecycleState;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() {
+      if (anterior == null) {
+        binding.resetInternalState();
+      } else {
+        binding.handleAppLifecycleStateChanged(anterior);
+      }
+    });
+    await entrar();
+    await consultar(const [], const []);
+    android.fallaPublicacion = true;
+
+    await consultar([_venta(1), _venta(2)], const []);
+    expect(android.mostradas, isEmpty);
+    expect(android.tonosAlternos, 1);
+  });
 
   test('primera vez: como máximo un resumen en la barra', () async {
     await entrar();

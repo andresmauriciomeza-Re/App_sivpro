@@ -393,6 +393,51 @@ void main() {
       expect(find.byType(CampanaNotificaciones), findsNothing);
     });
 
+    testWidgets('la campana agrupa novedades y omite carga y lecturas', (
+      tester,
+    ) async {
+      await entrar('Empleado', _ventasEInsumos);
+      await montar(tester, insumosScreen());
+      final giro = find.descendant(
+        of: find.byType(CampanaNotificaciones),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Transform && widget.alignment == Alignment.topCenter,
+        ),
+      );
+      double angulo() => tester.widget<Transform>(giro).transform.storage[1];
+      var ahora = _ahora;
+      NotificacionesLocal.relojCampana = () => ahora;
+      addTearDown(() => NotificacionesLocal.relojCampana = DateTime.now);
+
+      await _local.desdeVentas([_venta(1)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(angulo(), 0);
+
+      await _local.desdeVentas([_venta(1), _venta(2)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(angulo().abs(), greaterThan(0));
+
+      await _local.desdeVentas([_venta(1), _venta(2), _venta(3)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 845));
+      expect(angulo(), 0);
+
+      ahora = ahora.add(const Duration(seconds: 3));
+      await _local.desdeVentas([_venta(1), _venta(2), _venta(3), _venta(4)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(angulo().abs(), greaterThan(0));
+      await tester.pumpAndSettle();
+
+      await _local.marcarTodasLeidas();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(angulo(), 0);
+    });
+
     testWidgets('insignia: oculta en 0, número y 9+; Semantics', (
       tester,
     ) async {
