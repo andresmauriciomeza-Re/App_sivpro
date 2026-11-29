@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/tarjeta_animada.dart';
 import '../../shared/tiempo_real.dart';
 import 'dart:convert';
 
@@ -187,6 +188,7 @@ class PurchasesScreen extends StatelessWidget {
                       if (Permisos.comprasCompra) ...[
                         ModuleCard(
                           conOndas: true,
+                          indiceEntrada: 0,
                           icon: Icons.shopping_bag_outlined,
                           title: 'Compras',
                           description: 'Consultar compras',
@@ -201,6 +203,7 @@ class PurchasesScreen extends StatelessWidget {
                       if (Permisos.comprasInsumos) ...[
                         ModuleCard(
                           conOndas: true,
+                          indiceEntrada: Permisos.comprasCompra ? 1 : 0,
                           icon: Icons.inventory_2_outlined,
                           title: 'Insumos',
                           description:
@@ -216,6 +219,9 @@ class PurchasesScreen extends StatelessWidget {
                       if (Permisos.comprasProveedores)
                         ModuleCard(
                           conOndas: true,
+                          indiceEntrada:
+                              (Permisos.comprasCompra ? 1 : 0) +
+                              (Permisos.comprasInsumos ? 1 : 0),
                           icon: Icons.local_shipping_outlined,
                           title: 'Proveedores',
                           description:

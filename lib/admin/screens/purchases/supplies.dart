@@ -111,10 +111,13 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
                       Row(
                         children: [
                           Expanded(
-                            child: _summaryChip(
-                              '${_supplies.length}',
-                              'Total insumos',
-                              context.pal.borde(Color(0xFFE8C7C4)),
+                            child: TarjetaAnimada(
+                              indice: 0,
+                              child: _summaryChip(
+                                '${_supplies.length}',
+                                'Total insumos',
+                                context.pal.borde(Color(0xFFE8C7C4)),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -158,7 +161,10 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
     );
   }
 
+  final _entradas = EntradasTarjetas();
+
   List<Widget> _buildContent(List<Insumo> filtered) {
+    _entradas.actualizar(_supplies.map((e) => e.id), filtered.map((e) => e.id));
     if (_loading) {
       return const [
         Padding(
@@ -211,8 +217,15 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
       ];
     }
     return [
-      for (final supply in filtered) ...[
-        _buildSupplyCard(context, supply),
+      for (final (i, supply) in filtered.indexed) ...[
+        _entradas.tarjeta(
+          supply.id,
+          i + 1,
+          ToqueTarjeta(
+            builder: (context, presion) =>
+                _buildSupplyCard(context, supply, presion),
+          ),
+        ),
         const SizedBox(height: 16),
       ],
     ];
@@ -340,7 +353,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
     );
   }
 
-  Widget _buildSupplyCard(BuildContext context, Insumo supply) {
+  Widget _buildSupplyCard(BuildContext context, Insumo supply, double presion) {
     final level = _SupplyLevel.of(supply);
     return InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -355,7 +368,10 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
           border: Border.all(color: context.pal.borde(Color(0xFFE1D8D6))),
           boxShadow: [
             BoxShadow(
-              color: context.pal.sombra(Color(0x0D000000)),
+              color: reducirSombra(
+                context.pal.sombra(Color(0x0D000000)),
+                presion,
+              ),
               blurRadius: 2,
               offset: Offset(0, 1),
             ),
@@ -569,13 +585,16 @@ class _StockBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                Container(
-                  key: const ValueKey('relleno-stock'),
-                  width: relleno,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: level.colorEn(context.pal),
-                    borderRadius: BorderRadius.circular(4),
+                ValorAnimadoTarjeta(
+                  valor: relleno,
+                  builder: (context, actual) => Container(
+                    key: const ValueKey('relleno-stock'),
+                    width: actual,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: level.colorEn(context.pal),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
                 if (marca != null)

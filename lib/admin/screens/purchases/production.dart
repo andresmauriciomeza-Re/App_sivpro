@@ -90,6 +90,10 @@ class ProductionModulesScreen extends StatelessWidget {
   ) {
     return ModuleCard(
       conOndas: true,
+      indiceEntrada:
+          icon == Icons.assignment_outlined || !Permisos.produccionOrdenes
+          ? 0
+          : 1,
       icon: icon,
       title: title,
       description: description,
@@ -132,6 +136,7 @@ class _ProductionOrdersScreen extends StatefulWidget {
 
 class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
     with VistaTiempoReal<_ProductionOrdersScreen> {
+  final _entradas = EntradasTarjetas();
   String _query = '';
   List<OrdenProduccion> _orders = [];
   bool _loading = true;
@@ -200,6 +205,7 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
         })
         .toList(growable: false);
 
+    _entradas.actualizar(_orders.map((e) => e.id), filtered.map((e) => e.id));
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
@@ -255,8 +261,12 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
                           ),
                         )
                       else
-                        for (final order in filtered) ...[
-                          _buildOrderCard(order),
+                        for (final (i, order) in filtered.indexed) ...[
+                          _entradas.tarjeta(
+                            order.id,
+                            i,
+                            _buildOrderCard(order),
+                          ),
                           const SizedBox(height: 20),
                         ],
                     ],

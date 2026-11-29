@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sivpro_app/admin/widgets/summary_cards_grid.dart';
+import 'package:sivpro_app/shared/formato.dart';
+import 'package:sivpro_app/shared/tarjeta_animada.dart';
 
 /// Las 4 tarjetas del inicio, con montos largos y títulos de 2 líneas.
 List<Widget> _tarjetas(List<String> tocadas) => [
@@ -61,6 +63,92 @@ Future<void> _pintar(
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+
+  testWidgets('la entrada ocurre para IDs nuevos y no se repite al filtrar', (
+    tester,
+  ) async {
+    final entradas = EntradasTarjetas();
+    Future<void> mostrar(List<int> todos, List<int> visibles) async {
+      entradas.actualizar(todos, visibles);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              for (final (i, id) in visibles.indexed)
+                entradas.tarjeta(id, i, Text('Tarjeta $id')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Finder opacidad(int id) => find.descendant(
+      of: find.byKey(ValueKey<Object>(id)),
+      matching: find.byType(Opacity),
+    );
+
+    await mostrar([1, 2], [1, 2]);
+    expect(tester.widget<Opacity>(opacidad(1)).opacity, 0);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(opacidad(1)).opacity, 1);
+    await mostrar([1, 2], [2]);
+    await mostrar([1, 2, 3], [1, 2, 3]);
+    expect(opacidad(1), findsNothing);
+    expect(tester.widget<Opacity>(opacidad(2)).opacity, 1);
+    expect(tester.widget<Opacity>(opacidad(3)).opacity, 0);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'el conteo conserva formato COP y avanza desde el valor anterior',
+    (tester) async {
+      Future<void> mostrar(int valor, {bool reducir = false}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: reducir),
+                child: Scaffold(
+                  body: TarjetaAnimada(
+                    indice: 0,
+                    child: SummaryCard(
+                      icon: Icons.attach_money,
+                      title: 'Ventas',
+                      value: formatCop(valor),
+                      numero: valor,
+                      formatearNumero: formatCop,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      await mostrar(2000);
+      expect(find.text(formatCop(0)), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(r'$2.000'), findsOneWidget);
+
+      await mostrar(3000);
+      expect(find.text(r'$2.000'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(r'$3.000'), findsOneWidget);
+
+      await mostrar(4000, reducir: true);
+      expect(find.text(r'$4.000'), findsOneWidget);
+      final tarjeta = find.byType(TarjetaAnimada);
+      expect(
+        find.descendant(of: tarjeta, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: tarjeta,
+          matching: find.byType(TweenAnimationBuilder<double>),
+        ),
+        findsNothing,
+      );
+    },
+  );
 
   for (final escala in [1.0, 1.3]) {
     testWidgets('sin desborde a 320 dp con letra x$escala', (tester) async {

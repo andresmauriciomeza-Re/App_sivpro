@@ -689,7 +689,8 @@ void main() {
       await _local.desdeVentas([_venta(1)]);
       await montar(tester, const NotificacionesScreen());
       await tester.tap(find.text('Nueva venta por verificar'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
       expect(_local.conteoNoLeidas.value, 0);
       expect(find.byType(SalesScreen), findsOneWidget);
     });

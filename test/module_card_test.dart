@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sivpro_app/admin/screens/purchases_screen.dart';
 import 'package:sivpro_app/admin/widgets/module_card.dart';
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/shared/gama_dispositivo.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
@@ -120,11 +121,12 @@ void main() {
       WidgetTester tester, {
       required List<Widget> hijos,
       double ancho = 412,
+      double alto = 2400,
       double letra = 1,
       ThemeData? tema,
       bool sinAnimaciones = false,
     }) async {
-      tester.view.physicalSize = Size(ancho, 2400);
+      tester.view.physicalSize = Size(ancho, alto);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -142,7 +144,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      if (!sinAnimaciones) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 900));
+      }
     }
 
     List<Widget> deCompras(void Function(String) alTocar) => [
@@ -214,10 +220,18 @@ void main() {
       final boton = find.byTooltip('Abrir Proveedores');
       expect(tester.getSize(boton), const Size(54, 54));
       await tester.tap(boton);
+      expect(tocadas, isEmpty);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+      expect(tester.getRect(boton).width, lessThan(54));
+      await tester.pump(const Duration(milliseconds: 116));
+      await tester.pump();
       expect(tocadas, ['Proveedores']);
     });
 
-    testWidgets('quitar animaciones deja quieta la flecha', (tester) async {
+    testWidgets('quitar animaciones deja quietas la tarjeta y la flecha', (
+      tester,
+    ) async {
       await montar(tester, hijos: deCompras((_) {}), sinAnimaciones: true);
       final flecha = find.byIcon(Icons.arrow_forward).first;
       final centro = tester.getCenter(flecha);
@@ -236,7 +250,7 @@ void main() {
       final boton = find.byTooltip('Abrir Compras');
       final centro = tester.getCenter(flecha);
       final caja = tester.getRect(boton);
-      await tester.pump(const Duration(milliseconds: 1800));
+      await tester.pump(const Duration(milliseconds: 450));
       await tester.pump(const Duration(milliseconds: 160));
       expect(tester.getCenter(flecha), centro + const Offset(5, 0));
       expect(tester.getRect(boton), caja);
@@ -247,6 +261,41 @@ void main() {
       expect(tester.getCenter(flecha), centro);
       await tester.pump(const Duration(milliseconds: 1000));
       expect(tester.getCenter(flecha), centro);
+    });
+
+    testWidgets('en gama baja el fondo queda estático', (tester) async {
+      GamaDispositivo.simulada = true;
+      addTearDown(() => GamaDispositivo.simulada = null);
+      await montar(tester, hijos: deCompras((_) {}));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      final icono = find.byIcon(Icons.shopping_bag_outlined);
+      expect(tester.widget<Icon>(icono).size, 38);
+    });
+
+    testWidgets('el fondo deja de repintar al salir del área visible', (
+      tester,
+    ) async {
+      await montar(tester, hijos: deCompras((_) {}), alto: 340);
+      final fondo = tester.widget<CustomPaint>(ondas.first).painter!;
+      var repintados = 0;
+      fondo.addListener(() => repintados++);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repintados, greaterThan(0));
+
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      final primera = tester.getRect(find.byType(ModuleCard).first);
+      scroll.position.jumpTo(primera.bottom + 20);
+      await tester.pump();
+      final antes = repintados;
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repintados, antes);
+
+      scroll.position.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repintados, greaterThan(antes));
     });
 
     testWidgets('un solo botón con su nombre para el lector de pantalla', (
@@ -322,7 +371,8 @@ void main() {
                 home: pantalla,
               ),
             );
-            await tester.pumpAndSettle();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 700));
 
             expect(tester.takeException(), isNull);
             expect(ondas, findsNWidgets(2));
@@ -428,7 +478,8 @@ void main() {
               home: pantalla,
             ),
           );
-          await tester.pumpAndSettle();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
           expect(tester.takeException(), isNull, reason: nombre);
 
           final cartas = find.byType(ModuleCard);

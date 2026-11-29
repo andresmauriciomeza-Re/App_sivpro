@@ -185,6 +185,8 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
 
   // ------------------------------------------------------------------ build
 
+  final _entradas = EntradasTarjetas();
+
   @override
   Widget build(BuildContext context) {
     final completadas = ventasCompletadas(_ventas ?? const []);
@@ -195,6 +197,16 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
         !widget.enInicio ||
         (Permisos.produccionNoConformes && !_noConformesProhibidos);
 
+    final secciones = <(String, Widget)>[
+      if (mostrarVentas) ...[
+        if (_verDevoluciones) ('devoluciones', _buildDevolucionesSection()),
+        ('productos', _buildProductsSection(delMes)),
+        ('ventas', _buildSalesSection(completadas)),
+      ],
+      if (mostrarNoConformes) ('noConformes', _buildNoConformesSection()),
+    ];
+    final ids = secciones.map((seccion) => seccion.$1);
+    _entradas.actualizar(ids, ids);
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
@@ -222,12 +234,8 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
             _buildPeriodSelector(),
             const SizedBox(height: 18),
           ],
-          if (mostrarVentas) ...[
-            if (_verDevoluciones) _buildDevolucionesSection(),
-            _buildProductsSection(delMes),
-            _buildSalesSection(completadas),
-          ],
-          if (mostrarNoConformes) _buildNoConformesSection(),
+          for (final (i, (id, tarjeta)) in secciones.indexed)
+            _entradas.tarjeta(id, i, tarjeta),
           ...widget.pie,
         ],
       ),
@@ -505,6 +513,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
       children: [
         for (var i = 0; i < productos.length; i++) ...[
           _bar(
+            id: productos[i].nombre,
             label: '${i + 1}. ${productos[i].nombre}',
             value: _purchaseQuantity(productos[i].total),
             fraction: maxTotal == 0 ? 0 : productos[i].total / maxTotal,
@@ -678,9 +687,11 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
     required double fraction,
     required Color color,
     String? detail,
+    String? id,
   }) {
     final ancho = fraction.clamp(0.0, 1.0);
     return Column(
+      key: ValueKey(id ?? label),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -718,12 +729,15 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
                     borderRadius: BorderRadius.circular(7),
                   ),
                 ),
-                Container(
-                  height: 14,
-                  width: constraints.maxWidth * ancho,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(7),
+                ValorAnimadoTarjeta(
+                  valor: ancho,
+                  builder: (context, actual) => Container(
+                    height: 14,
+                    width: constraints.maxWidth * actual!,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
                   ),
                 ),
               ],

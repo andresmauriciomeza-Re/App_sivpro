@@ -180,6 +180,7 @@ class _ProductManagementScreen extends StatefulWidget {
 
 class _ProductManagementScreenState extends State<_ProductManagementScreen>
     with VistaTiempoReal<_ProductManagementScreen> {
+  final _entradas = EntradasTarjetas();
   String _query = '';
   List<_Product> _products = [];
   bool _loading = true;
@@ -247,6 +248,10 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen>
         )
         .toList();
 
+    _entradas.actualizar(
+      _products.map((e) => e.id),
+      filteredProducts.map((e) => e.id),
+    );
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
@@ -316,8 +321,13 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen>
                           ),
                         )
                       else
-                        for (final product in filteredProducts) ...[
-                          _productCard(product),
+                        for (final (i, product)
+                            in filteredProducts.indexed) ...[
+                          _entradas.tarjeta(
+                            product.id,
+                            i,
+                            _productCard(product),
+                          ),
                           const SizedBox(height: 22),
                         ],
                     ],

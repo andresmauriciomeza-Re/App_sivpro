@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tarjeta_animada.dart';
 import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../auth/auth_service.dart';
@@ -207,6 +208,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   /// Cambia al refrescar para que la tarjeta de producción se vuelva a cargar.
   int _refreshTick = 0;
+  final _entradasRecientes = EntradasTarjetas();
 
   Color get red => AdminDashboardScreen.red;
   Color get ink => AdminDashboardScreen.ink;
@@ -333,13 +335,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         ),
                         if (Permisos.indicadores) ...[
                           const SizedBox(height: 22),
-                          _buildIndicatorsButton(),
+                          TarjetaAnimada(
+                            key: const ValueKey('indicadores'),
+                            indice: 0,
+                            child: _buildIndicatorsButton(),
+                          ),
                         ],
                         ..._buildSummarySection(),
                         // Solo con Producción › Orden de Producción › Ver: sin
                         // permiso no se monta la tarjeta ni se llama al backend.
                         if (Permisos.produccionOrdenes)
-                          ProductionSummaryCard(key: ValueKey(_refreshTick)),
+                          TarjetaAnimada(
+                            key: const ValueKey('resumen-produccion'),
+                            indice:
+                                (Permisos.indicadores ? 1 : 0) +
+                                _cantidadTarjetasResumen,
+                            child: ProductionSummaryCard(recarga: _refreshTick),
+                          ),
                         ..._buildRecentSection(),
                       ],
                     ),
@@ -354,10 +366,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   /// Acceso a la pantalla de Indicadores.
-  Widget _buildIndicatorsButton() => _buildAccesoButton(
-    Icons.insights_outlined,
-    'Ver indicadores',
-    const IndicatorsScreen(),
+  Widget _buildIndicatorsButton() => ToqueTarjeta(
+    builder: (_, _) => _buildAccesoButton(
+      Icons.insights_outlined,
+      'Ver indicadores',
+      const IndicatorsScreen(),
+    ),
   );
 
   /// Botón de acceso a una pantalla desde el Dashboard.
@@ -405,6 +419,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // ------------------------------------------------------------ resumen
 
+  int get _cantidadTarjetasResumen =>
+      (_puedeVentas && !_ventasProhibidas ? 3 : 0) +
+      (_puedeInsumos && !_insumosProhibidos ? 1 : 0);
+
   /// Tarjetas con datos reales. Cada fuente solo aparece si el usuario tiene
   /// su permiso de lectura; no hay cifras de ejemplo.
   List<Widget> _buildSummarySection() {
@@ -437,33 +455,42 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final cards = <Widget>[
       if (mostrarVentas) ...[
         SummaryCard(
+          key: const ValueKey('ventas'),
           icon: Icons.attach_money,
           title: 'Ventas completadas hoy',
           value: ventasListas ? formatCop(totalHoy.round()) : '—',
+          numero: ventasListas ? totalHoy.round() : null,
+          formatearNumero: formatCop,
           highlight: true,
           onTap: abrirVentas(EstadoVenta.completado),
         ),
         SummaryCard(
+          key: const ValueKey('pedidos'),
           icon: Icons.local_pizza_outlined,
           title: 'Pedidos completados hoy',
           value: ventasListas ? '${completadasHoy.length}' : '—',
+          numero: ventasListas ? completadasHoy.length : null,
           onTap: abrirVentas(EstadoVenta.completado),
         ),
         ValueListenableBuilder<int>(
+          key: const ValueKey('por-verificar'),
           valueListenable: PendingSalesService.instance.count,
           builder: (context, count, _) => SummaryCard(
             icon: Icons.schedule_outlined,
             title: 'Ventas por verificar',
             value: '$count',
+            numero: count,
             onTap: abrirVentas(EstadoVenta.porVerificar),
           ),
         ),
       ],
       if (mostrarInsumos)
         SummaryCard(
+          key: const ValueKey('insumos'),
           icon: Icons.inventory_2_outlined,
           title: 'Insumos en nivel mínimo',
           value: insumosListos ? '$bajoMinimo' : '—',
+          numero: insumosListos ? bajoMinimo : null,
           warning: insumosListos && bajoMinimo > 0,
           onTap: abrirInsumos,
         ),
@@ -475,7 +502,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         _errorRow(_ventasError!, () => consultarUnaVez(_loadVentas)),
       if (mostrarInsumos && _insumosError != null)
         _errorRow(_insumosError!, () => consultarUnaVez(_loadInsumos)),
-      SummaryCardsGrid(cards: cards),
+      SummaryCardsGrid(
+        key: const ValueKey('resumen'),
+        cards: cards,
+        indiceEntrada: Permisos.indicadores ? 1 : 0,
+      ),
     ];
   }
 
@@ -506,6 +537,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<Widget> _buildRecentSection() {
     if (!_puedeVentas || _ventasProhibidas) return const [];
     final recientes = _ventas.take(5).toList();
+    _entradasRecientes.actualizar(
+      _ventas.map((v) => v.id),
+      recientes.map((v) => v.id),
+    );
+    final indice =
+        (Permisos.indicadores ? 1 : 0) +
+        _cantidadTarjetasResumen +
+        (Permisos.produccionOrdenes ? 1 : 0);
     if (!_ventasLoading && _ventasError == null && recientes.isEmpty) {
       return const [];
     }
@@ -548,7 +587,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           padding: EdgeInsets.symmetric(vertical: 20),
           child: Center(child: CircularProgressIndicator()),
         ),
-      ...recientes.map(_buildRecentSale),
+      for (final (i, venta) in recientes.indexed)
+        _entradasRecientes.tarjeta(
+          venta.id,
+          indice + i,
+          _buildRecentSale(venta),
+        ),
     ];
   }
 

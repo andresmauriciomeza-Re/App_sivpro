@@ -149,28 +149,37 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen>
                       Row(
                         children: [
                           Expanded(
-                            child: _StatCard(
-                              icon: Icons.groups_outlined,
-                              value: '${_clients.length}',
-                              label: 'Total clientes',
+                            child: TarjetaAnimada(
+                              indice: 0,
+                              child: _StatCard(
+                                icon: Icons.groups_outlined,
+                                value: '${_clients.length}',
+                                label: 'Total clientes',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: _StatCard(
-                              icon: Icons.how_to_reg_outlined,
-                              value:
-                                  '${_clients.where((c) => c.activo).length}',
-                              label: 'Activos',
+                            child: TarjetaAnimada(
+                              indice: 1,
+                              child: _StatCard(
+                                icon: Icons.how_to_reg_outlined,
+                                value:
+                                    '${_clients.where((c) => c.activo).length}',
+                                label: 'Activos',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: _StatCard(
-                              icon: Icons.person_off_outlined,
-                              value:
-                                  '${_clients.where((c) => !c.activo).length}',
-                              label: 'Inactivos',
+                            child: TarjetaAnimada(
+                              indice: 2,
+                              child: _StatCard(
+                                icon: Icons.person_off_outlined,
+                                value:
+                                    '${_clients.where((c) => !c.activo).length}',
+                                label: 'Inactivos',
+                              ),
                             ),
                           ),
                         ],
@@ -250,7 +259,10 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen>
     );
   }
 
+  final _entradas = EntradasTarjetas();
+
   List<Widget> _buildContent(List<Cliente> filtered) {
+    _entradas.actualizar(_clients.map((e) => e.id), filtered.map((e) => e.id));
     if (_loading) {
       return const [
         Padding(
@@ -303,12 +315,16 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen>
       ];
     }
     return [
-      for (final client in filtered)
-        _ClientCard(
-          client: client,
-          onView: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _ClientDetailScreen(client: client),
+      for (final (i, client) in filtered.indexed)
+        _entradas.tarjeta(
+          client.id,
+          i + 3,
+          _ClientCard(
+            client: client,
+            onView: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _ClientDetailScreen(client: client),
+              ),
             ),
           ),
         ),
@@ -504,6 +520,10 @@ class _ClientCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ToqueTarjeta(builder: _buildTarjeta);
+  }
+
+  Widget _buildTarjeta(BuildContext context, double presion) {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onView,
@@ -516,7 +536,10 @@ class _ClientCard extends StatelessWidget {
           border: Border.all(color: context.pal.borde(Color(0xFFE6E1DF))),
           boxShadow: [
             BoxShadow(
-              color: context.pal.sombra(Color(0x08000000)),
+              color: reducirSombra(
+                context.pal.sombra(Color(0x08000000)),
+                presion,
+              ),
               blurRadius: 6,
               offset: Offset(0, 2),
             ),

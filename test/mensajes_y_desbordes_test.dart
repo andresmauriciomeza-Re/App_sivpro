@@ -119,7 +119,14 @@ void main() {
 
   Future<void> abrirProductos(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.claro, home: const ProductionModulesScreen()),
+      MaterialApp(
+        theme: AppTheme.claro,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: const ProductionModulesScreen(),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Abrir Productos'));
