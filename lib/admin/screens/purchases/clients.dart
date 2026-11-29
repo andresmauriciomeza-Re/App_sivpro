@@ -187,51 +187,37 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen>
                       Row(
                         children: [
                           Expanded(
-                            child: PopupMenuButton<String>(
-                              initialValue: _statusFilter,
-                              onSelected: (value) =>
-                                  setState(() => _statusFilter = value),
-                              itemBuilder: (context) => const [
-                                PopupMenuItem(
-                                  value: 'Todos los estados',
-                                  child: Text('Todos los estados'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'Activo',
-                                  child: Text('Activo'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'Inactivo',
-                                  child: Text('Inactivo'),
-                                ),
+                            child: _FilterButton(
+                              label: _statusFilter,
+                              icono: Icons.filter_list,
+                              opciones: const [
+                                'Todos los estados',
+                                'Activo',
+                                'Inactivo',
                               ],
-                              child: _FilterButton(label: _statusFilter),
+                              alElegir: (value) =>
+                                  setState(() => _statusFilter = value),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: PopupMenuButton<String>(
-                              initialValue: _sortOrder,
-                              onSelected: (value) =>
-                                  setState(() => _sortOrder = value),
-                              itemBuilder: (context) => const [
-                                PopupMenuItem(
-                                  value: 'Ordenar por nombre',
-                                  child: Text('Ordenar por nombre'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'Ordenar por pedidos',
-                                  child: Text('Ordenar por pedidos'),
-                                ),
+                            child: _FilterButton(
+                              label: _sortOrder,
+                              icono: Icons.sort,
+                              opciones: const [
+                                'Ordenar por nombre',
+                                'Ordenar por pedidos',
                               ],
-                              child: _FilterButton(label: _sortOrder),
+                              alElegir: (value) =>
+                                  setState(() => _sortOrder = value),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        runSpacing: 4,
                         children: [
                           Text(
                             'LISTADO DE CLIENTES',
@@ -413,40 +399,99 @@ class _StatCard extends StatelessWidget {
 }
 
 class _FilterButton extends StatelessWidget {
-  const _FilterButton({required this.label});
+  const _FilterButton({
+    required this.label,
+    required this.icono,
+    required this.opciones,
+    required this.alElegir,
+  });
+
   final String label;
+  final IconData icono;
+  final List<String> opciones;
+  final ValueChanged<String> alElegir;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: context.pal.tarjeta(Colors.white),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: context.pal.borde(Color(0xFFE3DEDC))),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                color: context.pal.texto(_ClientManagementScreenState.ink),
-                fontSize: 12,
+    final pal = context.pal;
+    final rojo = pal.rojo(const Color(0xFFA7282D));
+    final secundario = pal.secundario(_ClientManagementScreenState.muted);
+    return PopupMenuButton<String>(
+      onSelected: alElegir,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      color: pal.superficie(Colors.white),
+      surfaceTintColor: Colors.transparent,
+      shadowColor: pal.sombra(const Color(0x33000000)),
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      itemBuilder: (_) => [
+        for (final opcion in opciones)
+          PopupMenuItem<String>(
+            value: opcion,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: opcion == label
+                    ? pal.rojoSuave(rojo.withValues(alpha: 0.10))
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        opcion,
+                        style: GoogleFonts.poppins(
+                          color: opcion == label
+                              ? rojo
+                              : pal.texto(PurchasesScreen.ink),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (opcion == label) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.check, size: 16, color: rojo),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons.keyboard_arrow_down,
-            color: context.pal.secundario(_ClientManagementScreenState.muted),
-            size: 20,
-          ),
-        ],
+      ],
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: pal.tarjeta(Colors.white),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: pal.borde(const Color(0xFFE3DEDC))),
+        ),
+        child: Row(
+          children: [
+            Icon(icono, color: secundario, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  color: pal.texto(_ClientManagementScreenState.ink),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.keyboard_arrow_down, color: secundario, size: 20),
+          ],
+        ),
       ),
     );
   }
@@ -569,9 +614,7 @@ class _ClientCard extends StatelessWidget {
                 const Spacer(),
                 Icon(
                   Icons.visibility_outlined,
-                  color: context.pal.secundario(
-                    _ClientManagementScreenState.muted,
-                  ),
+                  color: context.pal.secundario(PurchasesScreen.muted),
                   size: MedidasAccion.icono,
                 ),
               ],
@@ -584,9 +627,10 @@ class _ClientCard extends StatelessWidget {
 }
 
 class _ClientStatusBadge extends StatelessWidget {
-  const _ClientStatusBadge({required this.active});
+  const _ClientStatusBadge({required this.active, this.fontSize = 12});
 
   final bool active;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -604,7 +648,7 @@ class _ClientStatusBadge extends StatelessWidget {
           color: active
               ? context.pal.exitoTexto(Color(0xFF086E4C))
               : context.pal.secundario(_ClientManagementScreenState.muted),
-          fontSize: 12,
+          fontSize: fontSize,
         ),
       ),
     );
@@ -692,29 +736,6 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  '—',
-                                  style: GoogleFonts.poppins(
-                                    color: context.pal.secundario(
-                                      PurchasesScreen.muted,
-                                    ),
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    client.codigo,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.poppins(
-                                      color: context.pal.secundario(
-                                        PurchasesScreen.muted,
-                                      ),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -778,7 +799,7 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
                               '${client.pedidos}',
                               valueStyle: GoogleFonts.poppins(
                                 color: context.pal.texto(PurchasesScreen.ink),
-                                fontSize: 22,
+                                fontSize: 24,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -788,6 +809,7 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
                               client.activo ? 'Activo' : 'Inactivo',
                               valueWidget: _ClientStatusBadge(
                                 active: client.activo,
+                                fontSize: 14,
                               ),
                             ),
                           ],
@@ -827,7 +849,7 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
               label,
               style: GoogleFonts.poppins(
                 color: context.pal.secundario(PurchasesScreen.muted),
-                fontSize: 15,
+                fontSize: 17,
               ),
             ),
           ),
@@ -838,20 +860,15 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
               alignment: Alignment.centerRight,
               child:
                   valueWidget ??
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      softWrap: false,
-                      style:
-                          valueStyle ??
-                          GoogleFonts.poppins(
-                            color: context.pal.texto(PurchasesScreen.ink),
-                            fontSize: 15,
-                          ),
-                    ),
+                  Text(
+                    value,
+                    textAlign: TextAlign.right,
+                    style:
+                        valueStyle ??
+                        GoogleFonts.poppins(
+                          color: context.pal.texto(PurchasesScreen.ink),
+                          fontSize: 17,
+                        ),
                   ),
             ),
           ),
