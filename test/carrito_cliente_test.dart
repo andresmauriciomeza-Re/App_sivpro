@@ -10,6 +10,8 @@ import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/validacion_carrito.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
+import 'package:sivpro_app/shared/formato.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
@@ -54,6 +56,45 @@ void main() {
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     CatalogoRepository.instance.limpiar();
     CartService.instance.clear();
+  });
+
+  testWidgets('SSE actualiza precio y stock sin modificar la línea', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    CartService.instance.addItem(
+      lineaCarrito(idProducto: 1, nombre: 'Pizza Pollo'),
+    );
+    final linea = CartService.instance.items.single;
+    await _montar(tester, const CartScreen());
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    backend.rutas['GET /productos'] = (_) => respuesta([
+      filaCatalogo(
+        1,
+        'Pizza Pollo',
+        1,
+        precio: 18500,
+        mediana: 0,
+        stockPartes: 0,
+      ),
+    ]);
+    eventos.cambio('productos', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pump();
+
+    expect(find.text(formatCop(18500)), findsWidgets);
+    expect(
+      find.text('No quedan porciones de Pizza Pollo Mediana disponibles'),
+      findsWidgets,
+    );
+    expect(tester.widget<ElevatedButton>(_irAPagar()).onPressed, isNull);
+    expect(CartService.instance.items.single, same(linea));
+    expect(linea.precioBase, 14000);
+    expect(linea.cantidad, 1);
   });
 
   group('total', () {

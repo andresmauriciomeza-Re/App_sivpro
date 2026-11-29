@@ -43,23 +43,42 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
   final NotificacionesRepository _repositorio =
       NotificacionesRepository.instance;
   List<Notificacion>? _lista;
+  bool _lecturaPendiente = false;
 
   @override
   void initState() {
     super.initState();
-    _repositorio.addListener(_leer);
+    _repositorio.addListener(_alCambiarLista);
     _leer();
   }
 
   @override
   void dispose() {
-    _repositorio.removeListener(_leer);
+    _repositorio.removeListener(_alCambiarLista);
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) != false && _lecturaPendiente) {
+      _alCambiarLista();
+    }
+  }
+
+  void _alCambiarLista() {
+    _lecturaPendiente = ModalRoute.isCurrentOf(context) == false;
+    if (!_lecturaPendiente) _leer();
   }
 
   Future<void> _leer() async {
     final lista = await _repositorio.listar();
-    if (mounted) setState(() => _lista = lista);
+    if (!mounted) return;
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _lecturaPendiente = true;
+      return;
+    }
+    setState(() => _lista = lista);
   }
 
   Future<void> _abrir(Notificacion notificacion) async {
@@ -141,7 +160,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
     final sinLeer = lista?.any((n) => !n.leida) ?? false;
     final ahora = ahoraBogota();
     return Scaffold(
-      backgroundColor: pal.fondo(PurchasesScreen.page),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(

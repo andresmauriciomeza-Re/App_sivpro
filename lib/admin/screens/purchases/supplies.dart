@@ -15,7 +15,8 @@ class _SupplyManagementScreen extends StatefulWidget {
       _SupplyManagementScreenState();
 }
 
-class _SupplyManagementScreenState extends State<_SupplyManagementScreen> {
+class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
+    with VistaTiempoReal<_SupplyManagementScreen> {
   String _query = '';
   String? _tipoFilter; // null = todos
   bool? _estadoFilter; // null = todos
@@ -27,41 +28,44 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({'insumos'}, () => _load(silent: true, silenciosa: true));
   }
 
-  Future<void> _load({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  Future<void> _load({bool silent = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        if (!silent) {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+        }
+        try {
+          final supplies = await InsumosRepository.instance.listar();
+          unawaited(NotificacionesLocal.instance.desdeInsumos(supplies));
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _supplies = supplies;
+            _loading = false;
+            _error = null;
+          });
+        } catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          final message = error is ApiException
+              ? error.message
+              : 'No se pudieron cargar los insumos.';
+          if (silent && _supplies.isNotEmpty) {
+            ScaffoldMessenger.of(
+              context,
+            ).mostrarMensaje(message, tipo: TipoMensaje.error);
+          } else {
+            setState(() {
+              _loading = false;
+              _error = message;
+            });
+          }
+        }
       });
-    }
-    try {
-      final supplies = await InsumosRepository.instance.listar();
-      unawaited(NotificacionesLocal.instance.desdeInsumos(supplies));
-      if (!mounted) return;
-      setState(() {
-        _supplies = supplies;
-        _loading = false;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is ApiException
-          ? error.message
-          : 'No se pudieron cargar los insumos.';
-      if (silent && _supplies.isNotEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).mostrarMensaje(message, tipo: TipoMensaje.error);
-      } else {
-        setState(() {
-          _loading = false;
-          _error = message;
-        });
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +85,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -673,7 +677,8 @@ class _SupplyDetailScreen extends StatefulWidget {
   State<_SupplyDetailScreen> createState() => _SupplyDetailScreenState();
 }
 
-class _SupplyDetailScreenState extends State<_SupplyDetailScreen> {
+class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
+    with VistaTiempoReal<_SupplyDetailScreen> {
   late Insumo _supply = widget.supply;
   bool _loading = true;
   String? _error;
@@ -682,22 +687,27 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen> {
   void initState() {
     super.initState();
     _refresh();
+    escucharCambios({'insumos'}, () => _refresh(silenciosa: true));
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`.
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _refresh({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final fresh = await InsumosRepository.instance.obtener(widget.supply.id);
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _supply = fresh;
+        _error = null;
         _loading = false;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -706,7 +716,7 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen> {
             : 'No se pudo actualizar el detalle.';
       });
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -714,7 +724,7 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen> {
     final level = _SupplyLevel.of(s);
     final unidad = s.unidadMedida;
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/api_config.dart';
+import '../shared/mensaje_app.dart';
+import '../shared/tiempo_real.dart';
 import 'auth_service.dart';
 import 'login_screen.dart';
 
@@ -20,6 +22,7 @@ class SessionManager with WidgetsBindingObserver {
   Timer? _timer;
   DateTime? _ultimaActividad;
   bool _iniciado = false;
+  bool _sesionActiva = false;
 
   void start() {
     if (_iniciado) return;
@@ -27,6 +30,9 @@ class SessionManager with WidgetsBindingObserver {
     AuthService.instance.onSessionExpired = _sesionExpirada;
     AuthService.instance.addListener(_alCambiarSesion);
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(TiempoReal.instance);
+    AuthService.instance.addSessionClearedListener(_alCerrarSesion);
+    _alCambiarSesion();
   }
 
   /// Las pantallas raíz llaman a este método en cada toque.
@@ -37,13 +43,18 @@ class SessionManager with WidgetsBindingObserver {
   }
 
   void _alCambiarSesion() {
-    if (AuthService.instance.isAuthenticated) {
-      _ultimaActividad = DateTime.now();
-      _reiniciarTemporizador();
-    } else {
-      _timer?.cancel();
-      _ultimaActividad = null;
-    }
+    if (_sesionActiva || !AuthService.instance.isAuthenticated) return;
+    _sesionActiva = true;
+    TiempoReal.instance.iniciarSesion();
+    _ultimaActividad = DateTime.now();
+    _reiniciarTemporizador();
+  }
+
+  void _alCerrarSesion() {
+    _sesionActiva = false;
+    TiempoReal.instance.cerrarSesion();
+    _timer?.cancel();
+    _ultimaActividad = null;
   }
 
   void _reiniciarTemporizador() {
@@ -74,20 +85,11 @@ class SessionManager with WidgetsBindingObserver {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final messenger = messengerKey.currentState;
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: const Color(0xFFC9151E),
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            content: Text(mensaje),
-          ),
-        );
+      messengerKey.currentState?.mostrarMensaje(
+        mensaje,
+        tipo: TipoMensaje.error,
+        sobreBarraPanel: false,
+      );
     });
   }
 

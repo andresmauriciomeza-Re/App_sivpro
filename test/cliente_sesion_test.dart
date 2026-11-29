@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,7 +15,9 @@ import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/config/api_config.dart';
 import 'package:sivpro_app/network/api_exception.dart';
 import 'package:sivpro_app/shared/client_notification_service.dart';
+import 'package:sivpro_app/shared/mensaje_app.dart';
 import 'package:sivpro_app/shared/pending_sales_service.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
 import 'package:sivpro_app/shared/validators.dart';
 
 import 'support/backend_falso.dart';
@@ -214,7 +221,154 @@ void main() {
     });
   });
 
+  group('tiempo real', () {
+    testWidgets(
+      'refresca al reconectar tras una caída y al volver al primer plano',
+      (tester) async {
+        final conexiones = List.generate(
+          3,
+          (_) => StreamController<List<int>>.broadcast(),
+        );
+        var intentos = 0;
+        final servicio = TiempoReal(
+          crearCliente: () => MockClient.streaming(
+            (_, _) async =>
+                http.StreamedResponse(conexiones[intentos++].stream, 200),
+          ),
+        );
+        final avisos = <CambioTiempoReal>[];
+        final suscripcion = servicio.cambios.listen(avisos.add);
+        addTearDown(() {
+          servicio.cerrarSesion();
+          unawaited(suscripcion.cancel());
+          for (final conexion in conexiones) {
+            unawaited(conexion.close());
+          }
+        });
+
+        servicio.iniciarSesion();
+        await tester.pump();
+        conexiones[0].add(utf8.encode('event: conectado\n\n'));
+        await tester.pump();
+        expect(avisos, hasLength(1));
+
+        unawaited(conexiones[0].close());
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        expect(intentos, 2);
+        expect(avisos, hasLength(1));
+        conexiones[1].add(utf8.encode('event: conectado\n\n'));
+        await tester.pump();
+        expect(avisos, hasLength(2));
+
+        servicio.didChangeAppLifecycleState(AppLifecycleState.paused);
+        expect(conexiones[1].hasListener, isFalse);
+        servicio.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(intentos, 3);
+        conexiones[2].add(utf8.encode('event: conectado\n\n'));
+        await tester.pump();
+        expect(avisos, hasLength(3));
+        expect(
+          avisos.every((aviso) => aviso.recurso == null && aviso.id == null),
+          isTrue,
+        );
+        servicio.cerrarSesion();
+      },
+    );
+
+    testWidgets('sale del segundo plano y se detiene si recibe 401', (
+      tester,
+    ) async {
+      var conexiones = 0;
+      final servicio = TiempoReal(
+        crearCliente: () => MockClient.streaming((request, _) async {
+          expect(request.url.path, endsWith('/api/eventos'));
+          expect(request.headers['Accept'], 'text/event-stream');
+          expect(request.headers['Authorization'], 'Bearer token-de-prueba');
+          conexiones++;
+          return http.StreamedResponse(
+            const Stream.empty(),
+            conexiones == 1 ? 503 : 401,
+          );
+        }),
+      );
+      backend.loginComo('Cliente');
+      await AuthService.instance.login('ana@correo.com', 'Clave1234');
+      servicio.iniciarSesion();
+      await tester.pump();
+      expect(conexiones, 1);
+
+      servicio.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 1));
+      expect(conexiones, 1);
+      servicio.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(conexiones, 2);
+      expect(AuthService.instance.isAuthenticated, isFalse);
+
+      await tester.pump(const Duration(minutes: 1));
+      expect(conexiones, 2);
+    });
+    test('separa eventos partidos, datos multilínea y latidos', () async {
+      final bytes = utf8.encode(
+        'event: conectado\r\n\r\n: ping\r\n\r\n'
+        'event: cambio\r\ndata: {"recurso":"ventas",\r\n'
+        'data: "id":"81","texto":"café"}\r\n\r\n',
+      );
+      final eventos = await TiempoReal.separarEventos(
+        Stream.fromIterable([
+          for (final b in bytes) [b],
+        ]),
+      ).toList();
+      expect(eventos, [
+        (evento: 'conectado', datos: ''),
+        (
+          evento: 'cambio',
+          datos: '{"recurso":"ventas",\n"id":"81","texto":"café"}',
+        ),
+      ]);
+    });
+
+    testWidgets(
+      'reintenta con esperas crecientes y emite respaldo a los 30 s',
+      (tester) async {
+        var intentos = 0;
+        final servicio = TiempoReal(
+          crearCliente: () => MockClient.streaming((_, _) async {
+            intentos++;
+            return http.StreamedResponse(const Stream.empty(), 503);
+          }),
+        );
+        final avisos = <CambioTiempoReal>[];
+        final suscripcion = servicio.cambios.listen(avisos.add);
+        servicio.iniciarSesion();
+        await tester.pump();
+        expect(intentos, 1);
+        for (final demora in [2, 4, 8, 16, 30]) {
+          final anterior = intentos;
+          await tester.pump(Duration(milliseconds: demora * 1000 - 1));
+          expect(intentos, anterior);
+          await tester.pump(const Duration(milliseconds: 1));
+          expect(intentos, anterior + 1);
+        }
+        expect(avisos.map((c) => c.recurso), [null, null]);
+        servicio.cerrarSesion();
+        await tester.pump(const Duration(minutes: 1));
+        expect(intentos, 6);
+        expect(avisos, hasLength(2));
+        unawaited(suscripcion.cancel());
+      },
+    );
+  });
+
   group('servicios compartidos según el rol', () {
+    late EventosFalsos eventos;
+
+    setUp(() {
+      eventos = EventosFalsos()..instalar();
+    });
+    tearDown(() => eventos.cerrar());
     Future<void> iniciar(
       WidgetTester tester,
       String rol, {
@@ -228,10 +382,54 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets(
+      'sesion-cerrada limpia la sesión, muestra el login y no reconecta',
+      (tester) async {
+        await iniciar(tester, 'Cliente');
+        await _llenarEstadoCliente(backend);
+        final sesiones = SessionManager.instance;
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: sesiones.navigatorKey,
+            scaffoldMessengerKey: sesiones.messengerKey,
+            home: const Scaffold(body: Text('Sesión activa')),
+          ),
+        );
+        expect(eventos.tieneConexion, isTrue);
+
+        eventos.enviar('event: sesion-cerrada\n\n');
+        await tester.pumpAndSettle();
+
+        expect(eventos.tieneConexion, isFalse);
+        expect(AuthService.instance.isAuthenticated, isFalse);
+        _esperarEstadoClienteVacio();
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(
+          find.text('Tu sesión terminó. Inicia sesión de nuevo.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+          TipoMensaje.error.color,
+        );
+
+        await tester.pump(const Duration(minutes: 1));
+        TiempoReal.instance.didChangeAppLifecycleState(
+          AppLifecycleState.paused,
+        );
+        TiempoReal.instance.didChangeAppLifecycleState(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(eventos.tieneConexion, isFalse);
+      },
+    );
+
     testWidgets('Cliente: sin cierre por inactividad ni consulta de ventas', (
       tester,
     ) async {
       await iniciar(tester, 'Cliente');
+      expect(eventos.tieneConexion, isTrue);
       await _llenarEstadoCliente(backend);
       await tester.pump(
         ApiConfig.inactivityTimeout + const Duration(minutes: 5),
@@ -240,6 +438,8 @@ void main() {
       expect(backend.a('GET /ventas'), isEmpty);
       expect(CartService.instance.items, isNotEmpty);
       await AuthService.instance.logout();
+      await tester.pump();
+      expect(eventos.tieneConexion, isFalse);
     });
 
     for (final rol in ['Administrador', 'Empleado']) {
@@ -249,9 +449,16 @@ void main() {
         await iniciar(tester, rol, permisos: const [_verVentas]);
         expect(backend.a('GET /ventas'), isNotEmpty);
         await _llenarEstadoCliente(backend);
-        await tester.pump(ApiConfig.inactivityTimeout);
+        await tester.pump(const Duration(minutes: 1));
+        backend.rutas['GET /auth/me'] = (_) =>
+            respuesta(usuarioJson(rol: rol, permisos: const [_verVentas]));
+        await AuthService.instance.refrescarPerfil();
+        await tester.pump(
+          ApiConfig.inactivityTimeout - const Duration(minutes: 1),
+        );
         await tester.pump();
         expect(AuthService.instance.isAuthenticated, isFalse);
+        expect(eventos.tieneConexion, isFalse);
         _esperarEstadoClienteVacio();
       });
     }

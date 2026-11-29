@@ -8,6 +8,8 @@ import 'package:sivpro_app/shared/medidas_accion.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 
 const _iconos = {
@@ -80,9 +82,43 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Órdenes de producción'));
+    await tester.tap(find.byTooltip('Abrir Órdenes de producción'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('lista y detalle actualizan las acciones al cambiar la orden', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await abrirOrdenes(tester, 'Pendiente');
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    backend.rutas['GET /ordenes-produccion'] = (_) =>
+        respuesta([_orden('En proceso')]);
+    backend.rutas['GET /ordenes-produccion/1'] = (_) =>
+        respuesta(_orden('En proceso'));
+    eventos.cambio('ordenes-produccion', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Completar'), findsOneWidget);
+    expect(find.byTooltip('Iniciar'), findsNothing);
+
+    await tester.tap(find.byTooltip('Detalle'));
+    await tester.pumpAndSettle();
+    final consultas = backend.a('GET /ordenes-produccion/1').length;
+    backend.rutas['GET /ordenes-produccion/1'] = (_) =>
+        respuesta(_orden('Completada'));
+    eventos.cambio('ordenes-produccion', '1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(find.text('Completar'), findsNothing);
+    expect(backend.a('GET /ordenes-produccion/1'), hasLength(consultas + 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   const casos = {
     'Pendiente': ['Iniciar', 'Dar de baja', 'Editar', 'Detalle'],

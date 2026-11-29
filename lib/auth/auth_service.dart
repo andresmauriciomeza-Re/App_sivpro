@@ -141,8 +141,10 @@ class AuthService extends ChangeNotifier {
 
   /// Refresca el usuario de la sesión con `GET /auth/me`.
   Future<Usuario> refrescarPerfil() async {
+    final sesion = _token;
     final data = await ApiClient.instance.get('/auth/me');
     final usuario = _usuarioDeRespuesta(data);
+    if (_token != sesion || !isAuthenticated) return usuario;
     _usuario = usuario;
     notifyListeners();
     return usuario;

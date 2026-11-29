@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
 import '../../shared/formato.dart';
+import '../../shared/mensaje_app.dart';
 import '../../theme/paleta_app.dart';
 import '../../theme/tema_panel.dart';
 import '../models/producto_catalogo.dart';
@@ -27,7 +29,7 @@ class _Carrito extends StatefulWidget {
   State<_Carrito> createState() => _CarritoState();
 }
 
-class _CarritoState extends State<_Carrito> {
+class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
   static const Color splashRojo = Color(0xE6C32828);
   static const Color fondoClaro = Color(0xFFFCF7F5);
 
@@ -42,23 +44,46 @@ class _CarritoState extends State<_Carrito> {
   void initState() {
     super.initState();
     _revisar();
+    escucharCambios(
+      {'productos', 'categorias-productos'},
+      () => _revisar(silenciosa: true),
+      ocupada: () => _abriendoPago,
+    );
   }
 
   /// Recarga el catálogo (sin caché) para revisar disponibilidad y stock.
-  Future<void> _revisar() async {
+  Future<void> _revisar({bool silenciosa = false}) => consultarUnaVez(() async {
     try {
       final catalogo = await CatalogoRepository.instance.productos(
         recargar: true,
       );
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
+      final anterior = _estados(CartService.instance);
       setState(() {
         _catalogo = catalogo;
         _errorCatalogo = null;
       });
+      if (mounted && silenciosa) {
+        final nuevos = _estados(CartService.instance);
+        final agotados = {
+          for (final entry in nuevos.entries)
+            if (entry.value.bloquea &&
+                entry.value.mensaje != anterior[entry.key]?.mensaje)
+              ?entry.value.mensaje,
+        };
+        if (agotados.isNotEmpty) {
+          ScaffoldMessenger.of(context).mostrarMensaje(
+            agotados.join('\n'),
+            tipo: TipoMensaje.error,
+            sobreBarraPanel: false,
+          );
+        }
+      }
     } on ApiException catch (error) {
+      if (silenciosa) return;
       if (mounted) setState(() => _errorCatalogo = error.message);
     }
-  }
+  });
 
   Map<String, EstadoLinea> _estados(CartService cart) {
     final catalogo = _catalogo;
@@ -234,7 +259,33 @@ class _CarritoState extends State<_Carrito> {
   // ----------------------------------------------------------
   // Estado 2: carrito con productos
   // ----------------------------------------------------------
+  int _subtotalActual(CartItem item, Map<int, ProductoCatalogo> catalogo) {
+    final producto = catalogo[item.idProducto];
+    final tamano = producto?.tamanos
+        .where((t) => t.nombre == item.tamanoNombre)
+        .firstOrNull;
+    final precio = tamano?.precio ?? producto?.precioBase ?? item.precioBase;
+    return item.adiciones.fold(
+      precio * item.cantidad,
+      (total, bebida) =>
+          total +
+          (catalogo[bebida.idProducto]?.precioBase ?? bebida.precio) *
+              bebida.cantidad,
+    );
+  }
+
   Widget _buildItemsState(BuildContext context, CartService cart) {
+    final catalogo = {
+      for (final p in _catalogo ?? const <ProductoCatalogo>[])
+        if (p.id != null) p.id!: p,
+    };
+    final subtotales = {
+      for (final item in cart.items) item.id: _subtotalActual(item, catalogo),
+    };
+    final totalMostrado = subtotales.values.fold(
+      0,
+      (total, precio) => total + precio,
+    );
     final pal = context.pal;
     final estados = _estados(cart);
     final bloqueado = estados.values.any((e) => e.bloquea);
@@ -282,6 +333,7 @@ class _CarritoState extends State<_Carrito> {
               final item = cart.items[index];
               return _CartItemCard(
                 item: item,
+                subtotalMostrado: subtotales[item.id]!,
                 estado: estados[item.id] ?? EstadoLinea.correcta,
                 key: ValueKey(item.id),
               );
@@ -307,7 +359,7 @@ class _CarritoState extends State<_Carrito> {
                     ),
                   ),
                   Text(
-                    formatCop(cart.subtotal),
+                    formatCop(totalMostrado),
                     style: GoogleFonts.poppins(
                       fontSize: 13,
                       color: pal.secundario(Colors.black54),
@@ -328,7 +380,7 @@ class _CarritoState extends State<_Carrito> {
                     ),
                   ),
                   Text(
-                    formatCop(cart.total),
+                    formatCop(totalMostrado),
                     style: GoogleFonts.poppins(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
@@ -368,10 +420,16 @@ class _CarritoState extends State<_Carrito> {
 }
 
 class _CartItemCard extends StatelessWidget {
-  const _CartItemCard({required this.item, required this.estado, super.key});
+  const _CartItemCard({
+    required this.item,
+    required this.estado,
+    required this.subtotalMostrado,
+    super.key,
+  });
 
   final CartItem item;
   final EstadoLinea estado;
+  final int subtotalMostrado;
 
   static const Color splashRojo = Color(0xE6C32828);
 
@@ -528,7 +586,7 @@ class _CartItemCard extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                formatCop(item.subtotal),
+                formatCop(subtotalMostrado),
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,

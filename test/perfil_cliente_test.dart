@@ -14,6 +14,8 @@ import 'package:sivpro_app/shared/tarjeta_modo_oscuro.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 
 Future<void> _montar(
@@ -90,6 +92,36 @@ void main() {
   tearDown(() async {
     await AuthService.instance.logout();
     await ModoOscuroController.instance.cambiar(false);
+  });
+
+  testWidgets('el aviso de perfil espera hasta que termine la edición', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await _montar(tester, const ProfileScreen());
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    await tester.tap(find.text('Editar'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'borrador@correo.com');
+    backend.rutas['GET /auth/me'] = (_) => respuesta({
+      'usuario': {...usuarioJson(), 'correo': 'nuevo@correo.com'},
+    });
+
+    eventos.cambio('usuarios', '7');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    expect(backend.a('GET /auth/me'), hasLength(1));
+    expect(find.text('borrador@correo.com'), findsOneWidget);
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pump();
+    expect(backend.a('GET /auth/me'), hasLength(2));
+    expect(find.text('nuevo@correo.com'), findsOneWidget);
   });
 
   testWidgets('la tarjeta "Modo oscuro" alterna y guarda la preferencia; el '

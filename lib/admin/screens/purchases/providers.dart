@@ -8,7 +8,8 @@ class ProviderManagementScreen extends StatefulWidget {
       _ProviderManagementScreenState();
 }
 
-class _ProviderManagementScreenState extends State<ProviderManagementScreen> {
+class _ProviderManagementScreenState extends State<ProviderManagementScreen>
+    with VistaTiempoReal<ProviderManagementScreen> {
   String _query = '';
   List<Proveedor> _providers = const [];
   bool _loading = true;
@@ -22,38 +23,43 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({
+      'proveedores',
+    }, () => _load(silent: true, silenciosa: true));
   }
 
-  Future<void> _load({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  Future<void> _load({bool silent = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        if (!silent) {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+        }
+        try {
+          final providers = await ProvidersRepository.instance.listar();
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _providers = providers;
+            _loading = false;
+            _error = null;
+          });
+        } catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          final message = error is ApiException
+              ? error.message
+              : 'No se pudieron cargar los proveedores.';
+          if (silent && _providers.isNotEmpty) {
+            _showMessage(message);
+          } else {
+            setState(() {
+              _loading = false;
+              _error = message;
+            });
+          }
+        }
       });
-    }
-    try {
-      final providers = await ProvidersRepository.instance.listar();
-      if (!mounted) return;
-      setState(() {
-        _providers = providers;
-        _loading = false;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is ApiException
-          ? error.message
-          : 'No se pudieron cargar los proveedores.';
-      if (silent && _providers.isNotEmpty) {
-        _showMessage(message);
-      } else {
-        setState(() {
-          _loading = false;
-          _error = message;
-        });
-      }
-    }
-  }
 
   void _showMessage(String message, [TipoMensaje tipo = TipoMensaje.error]) {
     ScaffoldMessenger.of(context).mostrarMensaje(message, tipo: tipo);
@@ -71,7 +77,7 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -503,7 +509,8 @@ class _ProviderDetailScreen extends StatefulWidget {
   State<_ProviderDetailScreen> createState() => _ProviderDetailScreenState();
 }
 
-class _ProviderDetailScreenState extends State<_ProviderDetailScreen> {
+class _ProviderDetailScreenState extends State<_ProviderDetailScreen>
+    with VistaTiempoReal<_ProviderDetailScreen> {
   late Proveedor _provider = widget.provider;
   bool _loading = true;
   String? _error;
@@ -512,24 +519,29 @@ class _ProviderDetailScreenState extends State<_ProviderDetailScreen> {
   void initState() {
     super.initState();
     _refresh();
+    escucharCambios({'proveedores'}, () => _refresh(silenciosa: true));
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`.
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _refresh({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final fresh = await ProvidersRepository.instance.obtener(
         widget.provider.id,
       );
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _provider = fresh;
+        _error = null;
         _loading = false;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -538,7 +550,7 @@ class _ProviderDetailScreenState extends State<_ProviderDetailScreen> {
             : 'No se pudo actualizar el detalle.';
       });
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {

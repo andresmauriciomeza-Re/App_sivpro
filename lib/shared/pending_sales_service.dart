@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'tiempo_real.dart';
 
 import 'package:flutter/widgets.dart';
 
@@ -26,7 +27,9 @@ class PendingSalesService with WidgetsBindingObserver {
   Timer? _timer;
   bool _iniciado = false;
   bool _activo = false;
-  bool _consultando = false;
+  int? _generacionConsulta;
+  bool get _consultando => _generacionConsulta == _generacion;
+  bool _avisoPendiente = false;
 
   /// Cambia en cada inicio/parada para descartar consultas de una sesión vieja.
   int _generacion = 0;
@@ -39,6 +42,16 @@ class PendingSalesService with WidgetsBindingObserver {
     _iniciado = true;
     AuthService.instance.addListener(_alCambiarSesion);
     WidgetsBinding.instance.addObserver(this);
+    TiempoReal.instance.cambios.listen((cambio) {
+      if (!_activo || (cambio.recurso != null && cambio.recurso != 'ventas')) {
+        return;
+      }
+      if (_consultando) {
+        _avisoPendiente = true;
+      } else {
+        unawaited(refrescar());
+      }
+    });
     _alCambiarSesion();
   }
 
@@ -55,6 +68,7 @@ class PendingSalesService with WidgetsBindingObserver {
     } else if (!personal && _activo) {
       _activo = false;
       _generacion++;
+      _avisoPendiente = false;
       _timer?.cancel();
       _timer = null;
       count.value = 0;
@@ -85,7 +99,7 @@ class PendingSalesService with WidgetsBindingObserver {
     if (!AuthService.instance.isAuthenticated || !_puedeLeerVentas) return;
 
     final generacion = _generacion;
-    _consultando = true;
+    _generacionConsulta = generacion;
     try {
       final ventas = await VentasRepository.instance.listar();
       if (generacion != _generacion || !_activo) return;
@@ -93,7 +107,13 @@ class PendingSalesService with WidgetsBindingObserver {
     } catch (_) {
       // Sin red, 401 o 403: se conserva el último valor sin mostrar errores.
     } finally {
-      _consultando = false;
+      if (_generacionConsulta == generacion) {
+        _generacionConsulta = null;
+        if (_avisoPendiente && generacion == _generacion) {
+          _avisoPendiente = false;
+          unawaited(refrescar());
+        }
+      }
     }
   }
 

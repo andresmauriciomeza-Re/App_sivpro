@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../auth/auth_service.dart';
@@ -29,7 +30,7 @@ class _Perfil extends StatefulWidget {
   State<_Perfil> createState() => _PerfilState();
 }
 
-class _PerfilState extends State<_Perfil> {
+class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
   static const Color splashRojo = Color(0xE6C32828);
   static const Color fondoClaro = Color(0xFFFCF7F5);
 
@@ -54,17 +55,24 @@ class _PerfilState extends State<_Perfil> {
     _correoGuardado = _correoController.text;
     _telefonoGuardado = _telefonoController.text;
     _refrescarPerfil();
+    escucharCambios(
+      {'usuarios', 'clientes'},
+      () => _refrescarPerfil(silenciosa: true),
+      ocupada: () => _editando || _guardando,
+    );
   }
 
-  Future<void> _refrescarPerfil() async {
-    try {
-      final usuario = await AuthService.instance.refrescarPerfil();
-      if (!mounted || _editando) return;
-      setState(() => _actualizarCampos(usuario));
-    } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
-    }
-  }
+  Future<void> _refrescarPerfil({bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        try {
+          final usuario = await AuthService.instance.refrescarPerfil();
+          if (!aceptarRecarga(silenciosa) || _editando) return;
+          setState(() => _actualizarCampos(usuario));
+        } on ApiException catch (error) {
+          if (silenciosa) return;
+          if (mounted) _showMessage(error.message);
+        }
+      });
 
   void _actualizarCampos(Usuario usuario) {
     _usuario = usuario;

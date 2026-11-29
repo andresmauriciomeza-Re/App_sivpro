@@ -13,6 +13,8 @@ import 'package:sivpro_app/client/services/tipos_bebida.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
+import 'package:sivpro_app/shared/tiempo_real.dart';
+
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 
@@ -108,6 +110,40 @@ void main() {
     await tester.tap(f);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('detalle y bebidas actualizan sus precios desde el catálogo', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await abrirDetalle(tester);
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+    var precio = 5200;
+    backend.rutas['GET /productos'] = (_) => respuesta([
+      for (final fila in _filas)
+        if (fila['id_producto'] == 13)
+          _bebida(13, 'Gaseosa Coca-Cola', precio: precio)
+        else
+          fila,
+    ]);
+
+    eventos.cambio('productos', '13');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(_cantidad('Gaseosa Coca-Cola', r'$5.200', 0), findsOneWidget);
+
+    await tocar(tester, find.text('Ver más bebidas'));
+    precio = 6100;
+    eventos.cambio('productos', '13');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+    expect(backend.a('GET /productos'), hasLength(3));
+    expect(find.textContaining('6.100'), findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   group('clasificación por nombre', () {
     test('cada bebida cae en su filtro', () {

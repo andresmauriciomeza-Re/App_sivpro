@@ -16,7 +16,8 @@ class PurchaseManagementScreen extends StatefulWidget {
       _PurchaseManagementScreenState();
 }
 
-class _PurchaseManagementScreenState extends State<PurchaseManagementScreen> {
+class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
+    with VistaTiempoReal<PurchaseManagementScreen> {
   String _query = '';
   String? _estadoFilter; // null = todas
   List<Compra> _purchases = const [];
@@ -27,40 +28,47 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen> {
   void initState() {
     super.initState();
     _load();
+    escucharCambios({
+      'compras',
+      'ordenes-compra',
+      'proveedores',
+    }, () => _load(silent: true, silenciosa: true));
   }
 
-  Future<void> _load({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  Future<void> _load({bool silent = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        if (!silent) {
+          setState(() {
+            _loading = true;
+            _error = null;
+          });
+        }
+        try {
+          final purchases = await PurchasesRepository.instance.listar();
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _purchases = purchases;
+            _loading = false;
+            _error = null;
+          });
+        } catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          final message = error is ApiException
+              ? error.message
+              : 'No se pudieron cargar las compras.';
+          if (silent && _purchases.isNotEmpty) {
+            ScaffoldMessenger.of(
+              context,
+            ).mostrarMensaje(message, tipo: TipoMensaje.error);
+          } else {
+            setState(() {
+              _loading = false;
+              _error = message;
+            });
+          }
+        }
       });
-    }
-    try {
-      final purchases = await PurchasesRepository.instance.listar();
-      if (!mounted) return;
-      setState(() {
-        _purchases = purchases;
-        _loading = false;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final message = error is ApiException
-          ? error.message
-          : 'No se pudieron cargar las compras.';
-      if (silent && _purchases.isNotEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).mostrarMensaje(message, tipo: TipoMensaje.error);
-      } else {
-        setState(() {
-          _loading = false;
-          _error = message;
-        });
-      }
-    }
-  }
 
   void _replace(Compra updated) {
     if (!mounted) return;
@@ -86,7 +94,7 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -405,7 +413,8 @@ class _PurchaseDetailScreen extends StatefulWidget {
   State<_PurchaseDetailScreen> createState() => _PurchaseDetailScreenState();
 }
 
-class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen> {
+class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen>
+    with VistaTiempoReal<_PurchaseDetailScreen> {
   late Compra _purchase = widget.purchase;
   bool _loading = true;
   String? _error;
@@ -417,25 +426,35 @@ class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen> {
   void initState() {
     super.initState();
     _refresh();
+    escucharCambios({
+      'compras',
+      'ordenes-compra',
+      'proveedores',
+      'insumos',
+    }, () => _refresh(silenciosa: true));
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`.
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _refresh({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final fresh = await PurchasesRepository.instance.obtener(
         widget.purchase.id,
       );
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _purchase = fresh;
+        _error = null;
         _loading = false;
       });
       widget.onUpdated(fresh);
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -444,7 +463,7 @@ class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen> {
             : 'No se pudo actualizar el detalle.';
       });
     }
-  }
+  });
 
   Future<void> _anular() async {
     final updated = await showDialog<Compra>(
@@ -466,7 +485,7 @@ class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen> {
   Widget build(BuildContext context) {
     final purchase = _purchase;
     return Scaffold(
-      backgroundColor: context.pal.fondo(AppColors.page),
+      backgroundColor: context.pal.fondoPanel,
       appBar: AppBar(
         backgroundColor: context.pal.tarjeta(Colors.white),
         elevation: 0,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
 import '../../shared/client_notification_service.dart';
@@ -38,7 +39,8 @@ class _MisPedidos extends StatefulWidget {
   State<_MisPedidos> createState() => _MisPedidosState();
 }
 
-class _MisPedidosState extends State<_MisPedidos> {
+class _MisPedidosState extends State<_MisPedidos>
+    with VistaTiempoReal<_MisPedidos> {
   static const Color splashRojo = Color(0xE6C32828);
 
   final _repositorio = PedidosRepository.instance;
@@ -58,6 +60,13 @@ class _MisPedidosState extends State<_MisPedidos> {
     _repositorio.addListener(_alCambiar);
     _cargar();
     _cargarImagenes();
+    escucharCambios(
+      {'ventas', 'productos'},
+      () => Future.wait([
+        _cargar(silenciosa: true),
+        _cargarImagenes(recargar: true),
+      ]),
+    );
   }
 
   @override
@@ -70,14 +79,17 @@ class _MisPedidosState extends State<_MisPedidos> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _cargar() async {
-    setState(() {
-      _cargando = true;
-      _error = null;
-    });
+  Future<void> _cargar({bool silenciosa = false}) => consultarUnaVez(() async {
+    if (!silenciosa) {
+      setState(() {
+        _cargando = true;
+        _error = null;
+      });
+    }
     try {
       await _repositorio.listar(recargar: true);
     } on ApiException catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       if (_repositorio.pedidos == null) {
         setState(() => _error = error.message);
@@ -91,12 +103,14 @@ class _MisPedidosState extends State<_MisPedidos> {
     } finally {
       if (mounted) setState(() => _cargando = false);
     }
-  }
+  });
 
-  Future<void> _cargarImagenes() async {
+  Future<void> _cargarImagenes({bool recargar = false}) async {
     try {
-      final catalogo = await CatalogoRepository.instance.productos();
-      if (!mounted) return;
+      final catalogo = await CatalogoRepository.instance.productos(
+        recargar: recargar,
+      );
+      if (!aceptarRecarga(recargar)) return;
       setState(
         () => _productos = {
           for (final p in catalogo)

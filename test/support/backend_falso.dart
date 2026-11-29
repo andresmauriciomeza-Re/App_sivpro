@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sivpro_app/network/api_client.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
 
 /// Respuesta JSON en UTF-8 (para que las tildes lleguen bien).
 http.Response respuesta(Object? cuerpo, [int estado = 200]) => http.Response(
@@ -74,6 +75,30 @@ class BackendFalso {
       'token': 'token-de-prueba',
       'usuario': usuarioJson(rol: rol, permisos: permisos),
     });
+  }
+}
+
+/// Conexión SSE controlada por la prueba, sin tráfico de red.
+class EventosFalsos {
+  final _bytes = StreamController<List<int>>.broadcast();
+  bool get tieneConexion => _bytes.hasListener;
+
+  void instalar() {
+    TiempoReal.instance.crearClienteParaPruebas = () => MockClient.streaming(
+      (_, _) async => http.StreamedResponse(_bytes.stream, 200),
+    );
+  }
+
+  void cambio(String recurso, String? id) => enviar(
+    'event: cambio\ndata: ${jsonEncode({'recurso': recurso, 'id': id})}\n\n',
+  );
+
+  void enviar(String evento) => _bytes.add(utf8.encode(evento));
+
+  Future<void> cerrar() async {
+    TiempoReal.instance.cerrarSesion();
+    TiempoReal.instance.crearClienteParaPruebas = null;
+    await _bytes.close();
   }
 }
 

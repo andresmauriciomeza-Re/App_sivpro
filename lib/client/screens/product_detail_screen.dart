@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
 import '../../shared/formato.dart';
@@ -33,7 +34,7 @@ class _Detalle extends StatefulWidget {
   State<_Detalle> createState() => _DetalleState();
 }
 
-class _DetalleState extends State<_Detalle> {
+class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
   static const Color splashRojo = Color(0xE6C32828);
 
   late int _tamanoSeleccionado;
@@ -45,7 +46,31 @@ class _DetalleState extends State<_Detalle> {
   bool _cargandoBebidas = false;
   String? _errorBebidas;
 
-  ProductoCatalogo get _producto => widget.producto;
+  late ProductoCatalogo _producto = widget.producto;
+  bool _retirado = false;
+
+  Future<void> _actualizarCatalogo() async {
+    final productos = await CatalogoRepository.instance.productos(
+      recargar: true,
+    );
+    if (!aceptarRecarga(true)) return;
+    final actualizado = productos
+        .where((p) => p.id == _producto.id)
+        .firstOrNull;
+    setState(() {
+      _retirado = actualizado == null;
+      if (actualizado != null) {
+        final nombreTamano = _tamano?.nombre;
+        _producto = actualizado;
+        final indice = _producto.tamanos.indexWhere(
+          (t) => t.nombre == nombreTamano,
+        );
+        _tamanoSeleccionado = indice < 0 ? _tamanoInicial() : indice;
+      }
+      _bebidas = bebidasDe(productos);
+      _errorBebidas = null;
+    });
+  }
 
   @override
   void initState() {
@@ -56,6 +81,11 @@ class _DetalleState extends State<_Detalle> {
       _cargandoBebidas = true;
       _cargarBebidas();
     }
+    escucharCambios(
+      {'productos', 'categorias-productos'},
+      _actualizarCatalogo,
+      ocupada: () => _cargandoBebidas,
+    );
   }
 
   void _alElegirBebida() => setState(() {});
@@ -111,6 +141,7 @@ class _DetalleState extends State<_Detalle> {
   int? get _maximo => _producto.limiteDe(_tamano);
 
   bool get _sePuedePedir =>
+      !_retirado &&
       _producto.disponible &&
       !_producto.agotado &&
       !(_tamano?.agotado ?? false);

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
 import '../../shared/formato.dart';
@@ -37,7 +38,8 @@ class _Categoria extends StatefulWidget {
   State<_Categoria> createState() => _CategoriaState();
 }
 
-class _CategoriaState extends State<_Categoria> {
+class _CategoriaState extends State<_Categoria>
+    with VistaTiempoReal<_Categoria> {
   static const Color fondoClaro = Color(0xFFFCF7F5);
   static const Color splashRojo = Color(0xE6C32828);
 
@@ -49,30 +51,37 @@ class _CategoriaState extends State<_Categoria> {
   void initState() {
     super.initState();
     _cargar();
+    escucharCambios({
+      'productos',
+      'categorias-productos',
+    }, () => _cargar(recargar: true, silenciosa: true));
   }
 
-  Future<void> _cargar({bool recargar = false}) async {
-    try {
-      final productos = await CatalogoRepository.instance.productos(
-        recargar: recargar,
-      );
-      if (!mounted) return;
-      setState(() {
-        _productos = seccionesMenu(productos)[widget.categoryName] ?? const [];
-        _error = null;
+  Future<void> _cargar({bool recargar = false, bool silenciosa = false}) =>
+      consultarUnaVez(() async {
+        try {
+          final productos = await CatalogoRepository.instance.productos(
+            recargar: recargar,
+          );
+          if (!aceptarRecarga(silenciosa)) return;
+          setState(() {
+            _productos =
+                seccionesMenu(productos)[widget.categoryName] ?? const [];
+            _error = null;
+          });
+        } on ApiException catch (error) {
+          if (silenciosa) return;
+          if (!mounted) return;
+          if (_productos != null) {
+            ScaffoldMessenger.of(context).mostrarMensaje(
+              error.message,
+              tipo: TipoMensaje.error,
+              sobreBarraPanel: false,
+            );
+          }
+          setState(() => _error = error.message);
+        }
       });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      if (_productos != null) {
-        ScaffoldMessenger.of(context).mostrarMensaje(
-          error.message,
-          tipo: TipoMensaje.error,
-          sobreBarraPanel: false,
-        );
-      }
-      setState(() => _error = error.message);
-    }
-  }
 
   void _reintentar() {
     setState(() => _error = null);

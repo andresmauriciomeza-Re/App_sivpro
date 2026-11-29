@@ -31,6 +31,9 @@ class PaletaApp extends ThemeExtension<PaletaApp> {
   /// Fondo de pantalla.
   Color fondo(Color claro) => _segun(claro, fondoOscuro);
 
+  /// Fondo compartido por las pantallas del panel.
+  Color get fondoPanel => fondo(const Color(0xFFFBECE6));
+
   /// Tarjetas, encabezado y barra inferior.
   Color tarjeta(Color claro) => _segun(claro, tarjetaOscura);
 

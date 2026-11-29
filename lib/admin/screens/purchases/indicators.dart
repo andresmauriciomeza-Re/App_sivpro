@@ -11,7 +11,7 @@ class IndicatorsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(PurchasesScreen.page),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -49,7 +49,8 @@ class _IndicadoresContenido extends StatefulWidget {
   State<_IndicadoresContenido> createState() => _IndicadoresContenidoState();
 }
 
-class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
+class _IndicadoresContenidoState extends State<_IndicadoresContenido>
+    with VistaTiempoReal<_IndicadoresContenido> {
   static const double _fs = 16; // tamaño mínimo de texto
   // Naranja de advertencias del panel (el de "Sobre máximo" en Insumos).
   static const Color _orange = Color(0xFFB65D0A);
@@ -75,15 +76,24 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
     _year = now.year;
     _month = now.month;
     _loadAll();
+    escucharCambios({
+      'ventas',
+      'productos-no-conformes',
+    }, () => _loadAll(silenciosa: true));
   }
 
-  Future<void> _loadAll() => Future.wait([_loadVentas(), _loadNoConformes()]);
+  Future<void> _loadAll({bool silenciosa = false}) => consultarUnaVez(
+    () => Future.wait([
+      _loadVentas(silenciosa: silenciosa),
+      _loadNoConformes(silenciosa: silenciosa),
+    ]),
+  );
 
   static const String _sinPermiso =
       'No tienes permiso para ver esta información.';
 
   /// Solo con Ventas › Ventas › Ver; sin él no se llama al backend.
-  Future<void> _loadVentas() async {
+  Future<void> _loadVentas({bool silenciosa = false}) async {
     if (!Permisos.ventas) {
       setState(() {
         _ventasLoading = false;
@@ -91,19 +101,23 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       });
       return;
     }
-    setState(() {
-      _ventasLoading = true;
-      _ventasError = null;
-    });
+    if (!silenciosa) {
+      setState(() {
+        _ventasLoading = true;
+        _ventasError = null;
+      });
+    }
     try {
       final ventas = await VentasRepository.instance.listar();
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       PendingSalesService.instance.actualizarDesde(ventas);
       setState(() {
         _ventas = ventas;
         _ventasLoading = false;
+        _ventasError = null;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _ventasLoading = false;
@@ -116,7 +130,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
 
   /// Solo con Producción › Producto No Conforme › Ver; sin él no se llama
   /// al backend.
-  Future<void> _loadNoConformes() async {
+  Future<void> _loadNoConformes({bool silenciosa = false}) async {
     if (!Permisos.produccionNoConformes) {
       setState(() {
         _noConformesLoading = false;
@@ -124,18 +138,22 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       });
       return;
     }
-    setState(() {
-      _noConformesLoading = true;
-      _noConformesError = null;
-    });
+    if (!silenciosa) {
+      setState(() {
+        _noConformesLoading = true;
+        _noConformesError = null;
+      });
+    }
     try {
       final registros = await NoConformesRepository.instance.listar();
-      if (!mounted) return;
+      if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _noConformes = registros;
         _noConformesLoading = false;
+        _noConformesError = null;
       });
     } catch (error) {
+      if (silenciosa) return;
       if (!mounted) return;
       setState(() {
         _noConformesLoading = false;
@@ -347,7 +365,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       subtitle: 'Devoluciones registradas en $_monthLabel',
       loading: _ventasLoading,
       error: _ventasError,
-      onRetry: _loadVentas,
+      onRetry: () => consultarUnaVez(_loadVentas),
       empty: false,
       children: [
         Row(
@@ -453,7 +471,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       subtitle: 'Ventas completadas en $_monthLabel',
       loading: _ventasLoading,
       error: _ventasError,
-      onRetry: _loadVentas,
+      onRetry: () => consultarUnaVez(_loadVentas),
       empty: productos.isEmpty,
       children: [
         for (var i = 0; i < productos.length; i++) ...[
@@ -508,7 +526,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       subtitle: subtitle,
       loading: _ventasLoading,
       error: _ventasError,
-      onRetry: _loadVentas,
+      onRetry: () => consultarUnaVez(_loadVentas),
       empty: puntos.every((p) => p.cantidad == 0),
       header: Wrap(
         spacing: 8,
@@ -592,7 +610,7 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido> {
       subtitle: 'Registros en $_monthLabel',
       loading: _noConformesLoading,
       error: _noConformesError,
-      onRetry: _loadNoConformes,
+      onRetry: () => consultarUnaVez(_loadNoConformes),
       empty: maxRegistros == 0,
       children: [
         for (final semana in semanas) ...[
