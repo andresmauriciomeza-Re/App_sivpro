@@ -75,6 +75,7 @@ class SalesScreen extends StatelessWidget {
                       for (var i = 0; i < modules.length; i++) ...[
                         ModuleCard(
                           conOndas: true,
+                          indiceEntrada: i,
                           icon: modules[i].icon,
                           title: modules[i].title,
                           description: modules[i].description,
@@ -384,7 +385,10 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen>
     );
   }
 
+  final _entradas = EntradasTarjetas();
+
   List<Widget> _buildContent(List<Venta> filtered) {
+    _entradas.actualizar(_sales.map((e) => e.id), filtered.map((e) => e.id));
     if (_loading) {
       return const [
         Padding(
@@ -437,8 +441,12 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen>
       ];
     }
     return [
-      for (final sale in filtered) ...[
-        _saleCard(sale),
+      for (final (i, sale) in filtered.indexed) ...[
+        _entradas.tarjeta(
+          sale.id,
+          i,
+          ToqueTarjeta(builder: (_, _) => _saleCard(sale)),
+        ),
         const SizedBox(height: 18),
       ],
     ];

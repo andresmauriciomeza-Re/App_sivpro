@@ -153,9 +153,10 @@ void main() {
         key: UniqueKey(),
         theme: oscuro ? AppTheme.oscuro : AppTheme.claro,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(letra)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(letra),
+            disableAnimations: true,
+          ),
           child: child!,
         ),
         home: pantalla,
@@ -225,6 +226,69 @@ void main() {
       await tester.tap(flecha);
       await tester.pumpAndSettle();
     }
+  }
+
+  for (final oscuro in [false, true]) {
+    testWidgets('Clientes: ojo de Compras, filtros y detalle, oscuro=$oscuro', (
+      tester,
+    ) async {
+      await entrar();
+      await abrir(
+        tester,
+        () => const PurchaseManagementScreen(),
+        null,
+        oscuro: oscuro,
+      );
+      final ojo = find.byIcon(Icons.visibility_outlined);
+      final colorCompras = tester.widget<Icon>(ojo.first).color;
+      const correo = 'correo.muy.largo.de.prueba@ejemplo.com';
+      backend.rutas['GET /clientes'] = (_) => respuesta([
+        {..._clientes.first, 'correo': correo},
+        {..._clientes.last, 'cliente_estado': false},
+      ]);
+      await abrir(
+        tester,
+        () => const SalesScreen(),
+        'Gestión Clientes',
+        ancho: 320,
+        alto: 1400,
+        letra: 1.3,
+        oscuro: oscuro,
+      );
+
+      expect(tester.widget<Icon>(ojo.first).color, colorCompras);
+      await tester.tap(find.text('Todos los estados'));
+      await tester.pumpAndSettle();
+      final seleccionado = find.widgetWithText(
+        PopupMenuItem<String>,
+        'Todos los estados',
+      );
+      expect(
+        find.descendant(of: seleccionado, matching: find.byIcon(Icons.check)),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Activo'));
+      await tester.pumpAndSettle();
+      expect(ojo, findsOneWidget);
+      await tester.tap(find.text('Ordenar por nombre'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<String>, 'Ordenar por pedidos'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ordenar por pedidos'), findsOneWidget);
+
+      await tester.ensureVisible(ojo);
+      await tester.tap(ojo);
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle'), findsOneWidget);
+      expect(find.textContaining('CLI-'), findsNothing);
+      expect(tester.widget<Text>(find.text(correo)).style!.fontSize, 17);
+      expect(
+        find.ancestor(of: find.text(correo), matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+    });
   }
 
   const recursoPorPantalla = {

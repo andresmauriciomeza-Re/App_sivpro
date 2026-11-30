@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../screens/purchases_screen.dart' show PurchasesScreen;
 import '../../shared/gama_dispositivo.dart';
+import '../../shared/tarjeta_animada.dart';
 import '../../theme/paleta_app.dart';
 
 /// Tarjeta grande de módulo de los hubs (Compras, Producción e Inicio):
@@ -21,6 +23,7 @@ class ModuleCard extends StatelessWidget {
     required this.description,
     this.onTap,
     this.conOndas = false,
+    this.indiceEntrada,
   });
 
   final IconData icon;
@@ -30,6 +33,7 @@ class ModuleCard extends StatelessWidget {
 
   /// Diseño con ondas, puntos y flecha (las tarjetas de la pantalla Compras).
   final bool conOndas;
+  final int? indiceEntrada;
 
   static const double altoMinimo = 288;
   static const double altoMinimoConOndas = 282;
@@ -39,9 +43,33 @@ class ModuleCard extends StatelessWidget {
   static const double margenLateral = 20;
   static const double separacion = 24;
 
+  static BoxDecoration decoracionIconoConOndas(BuildContext context) =>
+      BoxDecoration(
+        color: context.pal.campo(const Color(0xFFFADFDB)),
+        borderRadius: BorderRadius.circular(13),
+      );
+
+  static Color colorIconoConOndas(BuildContext context) => context.pal.oscuro
+      ? context.pal.texto(Colors.black87)
+      : context.pal.rojo(const Color(0xFFA7282D));
+
   @override
   Widget build(BuildContext context) {
-    if (conOndas) return _buildConOndas(context);
+    final tarjeta = conOndas
+        ? _ModuloEnMovimiento(tarjeta: this)
+        : _buildTarjeta(context);
+    final indice = indiceEntrada ?? (conOndas ? 0 : null);
+    return indice == null
+        ? tarjeta
+        : TarjetaAnimada(
+            indice: indice,
+            pasoCascada: conOndas ? 80 : 70,
+            memoria: (ModuleCard, title, conOndas),
+            child: tarjeta,
+          );
+  }
+
+  Widget _buildTarjeta(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: IntrinsicHeight(
@@ -116,7 +144,10 @@ class ModuleCard extends StatelessWidget {
   }
 
   /// Variante con degradado, ondas, puntos, barra junto al título y flecha.
-  Widget _buildConOndas(BuildContext context) {
+  Widget _buildConOndas(
+    BuildContext context,
+    _ModuloEnMovimientoState movimiento,
+  ) {
     final pal = context.pal;
     final rojo = pal.rojo(const Color(0xFFA7282D));
     final sangria = _anchoBarra + _separacionBarra;
@@ -157,7 +188,16 @@ class ModuleCard extends StatelessWidget {
           fit: StackFit.passthrough,
           children: [
             Positioned.fill(
-              child: CustomPaint(painter: _OndasPainter(tenue: pal.oscuro)),
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _OndasPainter(
+                    tenue: pal.oscuro,
+                    ondas: movimiento.ondas,
+                    puntos: movimiento.puntos,
+                    reflejo: movimiento.reflejo,
+                  ),
+                ),
+              ),
             ),
             Padding(
               // Márgenes iguales a los lados: la flecha queda al centro.
@@ -170,17 +210,17 @@ class ModuleCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: _cuadroIcono,
-                    height: _cuadroIcono,
-                    decoration: BoxDecoration(
-                      color: pal.campo(const Color(0xFFFADFDB)),
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: Icon(
-                      icon,
-                      color: pal.oscuro ? pal.texto(Colors.black87) : rojo,
-                      size: 38,
+                  ScaleTransition(
+                    scale: movimiento.icono,
+                    child: Container(
+                      width: _cuadroIcono,
+                      height: _cuadroIcono,
+                      decoration: decoracionIconoConOndas(context),
+                      child: Icon(
+                        icon,
+                        color: colorIconoConOndas(context),
+                        size: 38,
+                      ),
                     ),
                   ),
                   const Spacer(),
@@ -224,7 +264,11 @@ class ModuleCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   const SizedBox(height: _espacioDescripcionFlecha),
-                  _filaFlecha(context, rojo),
+                  _filaFlecha(
+                    context,
+                    rojo,
+                    onTap == null ? null : movimiento.abrir,
+                  ),
                 ],
               ),
             ),
@@ -451,7 +495,7 @@ class ModuleCard extends StatelessWidget {
   static const double _separacionBarra = 14;
 
   /// Botón circular con la flecha entre dos líneas finas.
-  Widget _filaFlecha(BuildContext context, Color rojo) {
+  Widget _filaFlecha(BuildContext context, Color rojo, VoidCallback? abrir) {
     final pal = context.pal;
     Widget linea() => Expanded(
       flex: 3,
@@ -465,13 +509,222 @@ class ModuleCard extends StatelessWidget {
         const Spacer(),
         linea(),
         const SizedBox(width: 14),
-        _FlechaModulo(etiqueta: 'Abrir $title', rojo: rojo, onTap: onTap),
+        _FlechaModulo(etiqueta: 'Abrir $title', rojo: rojo, onTap: abrir),
         const SizedBox(width: 14),
         linea(),
         const Spacer(),
       ],
     );
   }
+}
+
+class _ModuloEnMovimiento extends StatefulWidget {
+  const _ModuloEnMovimiento({required this.tarjeta});
+
+  final ModuleCard tarjeta;
+
+  @override
+  State<_ModuloEnMovimiento> createState() => _ModuloEnMovimientoState();
+}
+
+class _ModuloEnMovimientoState extends State<_ModuloEnMovimiento>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  late final _ondas = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  );
+  late final _puntos = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  );
+  late final _entrada = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: GamaDispositivo.baja ? 400 : 900),
+  );
+  late final _presion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+
+  static final _pop = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.8,
+        end: 1.08,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 65,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.08,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 35,
+    ),
+  ]);
+  static final _rebote = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: 0.98,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 35,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.98,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOutBack)),
+      weight: 65,
+    ),
+  ]);
+  static const _quieto = AlwaysStoppedAnimation<double>(1);
+  late final _escalaIcono = _entrada
+      .drive(
+        CurveTween(curve: Interval(0, GamaDispositivo.baja ? 1 : 400 / 900)),
+      )
+      .drive(_pop);
+  late final _escalaTarjeta = _presion.drive(_rebote);
+
+  Animation<double>? get ondas => _decoracion ? _ondas : null;
+  Animation<double>? get puntos => _decoracion ? _puntos : null;
+  Animation<double>? get reflejo => _decoracion ? _entrada : null;
+  Animation<double> get icono =>
+      _reducidas || !_programada ? _quieto : _escalaIcono;
+
+  bool _rutaActiva = false;
+  bool _primerPlano = true;
+  bool _reducidas = false;
+  bool _visible = false;
+  bool _revisionPendiente = false;
+  bool _programada = false;
+  bool _abriendo = false;
+  ScrollPosition? _scroll;
+  Timer? _esperaEntrada;
+  bool get _decoracion => !_reducidas && !GamaDispositivo.baja;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    final estado = binding.lifecycleState;
+    _primerPlano = estado == null || estado == AppLifecycleState.resumed;
+    binding.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducidas = MediaQuery.disableAnimationsOf(context);
+    _rutaActiva =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != _scroll) {
+      _scroll?.removeListener(_revisarVisibilidad);
+      _scroll = scroll?..addListener(_revisarVisibilidad);
+    }
+    final fin = TarjetaAnimada.finDeEntradaDe(context);
+    if (!_reducidas && !_programada && fin != null) {
+      _programada = true;
+      _esperaEntrada = Timer(fin, () {
+        if (!mounted) return;
+        _esperaEntrada = null;
+        if (_visible && _rutaActiva && _primerPlano && !_reducidas) {
+          _entrada.forward();
+        } else {
+          _entrada.value = 1;
+        }
+      });
+    }
+    if (_reducidas && _programada) {
+      _esperaEntrada?.cancel();
+      _entrada.value = 1;
+    }
+    _sincronizarBucles();
+    _revisarVisibilidad();
+  }
+
+  @override
+  void didChangeMetrics() => _revisarVisibilidad();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState estado) {
+    _primerPlano = estado == AppLifecycleState.resumed;
+    _sincronizarBucles();
+    if (_primerPlano) _revisarVisibilidad();
+  }
+
+  void _revisarVisibilidad() {
+    if (_revisionPendiente) return;
+    _revisionPendiente = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revisionPendiente = false;
+      if (!mounted) return;
+      final caja = context.findRenderObject();
+      if (caja is RenderBox && caja.attached && caja.hasSize) {
+        final RenderObject? viewport = RenderAbstractViewport.maybeOf(caja);
+        final tieneViewport = viewport is RenderBox && viewport.hasSize;
+        final origen = caja.localToGlobal(
+          Offset.zero,
+          ancestor: tieneViewport ? viewport : null,
+        );
+        final limites = tieneViewport
+            ? viewport.size
+            : MediaQuery.sizeOf(context);
+        _visible =
+            origen.isFinite &&
+            (origen & caja.size).overlaps(Offset.zero & limites);
+        _sincronizarBucles();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _sincronizarBucles() {
+    if (_decoracion && _visible && _rutaActiva && _primerPlano) {
+      if (!_ondas.isAnimating) _ondas.repeat();
+      if (!_puntos.isAnimating) _puntos.repeat();
+    } else {
+      _ondas.stop();
+      _puntos.stop();
+    }
+  }
+
+  Future<void> abrir() async {
+    if (_abriendo) return;
+    if (!_decoracion) {
+      widget.tarjeta.onTap?.call();
+      return;
+    }
+    _abriendo = true;
+    try {
+      await _presion.forward(from: 0).orCancel;
+    } on TickerCanceled {
+      return;
+    } finally {
+      _abriendo = false;
+    }
+    if (mounted && _rutaActiva && _primerPlano) widget.tarjeta.onTap?.call();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scroll?.removeListener(_revisarVisibilidad);
+    _esperaEntrada?.cancel();
+    _ondas.dispose();
+    _puntos.dispose();
+    _entrada.dispose();
+    _presion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaleTransition(
+    scale: _decoracion ? _escalaTarjeta : _quieto,
+    child: widget.tarjeta._buildConOndas(context, this),
+  );
 }
 
 class _FlechaModulo extends StatefulWidget {
@@ -497,7 +750,6 @@ class _FlechaModuloState extends State<_FlechaModulo>
     _salto(0, 5),
     _salto(5, 0),
   ]);
-  static final _unSalto = TweenSequence<double>([_salto(0, 4), _salto(4, 0)]);
 
   static TweenSequenceItem<double> _salto(double desde, double hasta) =>
       TweenSequenceItem(
@@ -511,7 +763,7 @@ class _FlechaModuloState extends State<_FlechaModulo>
   late final _animacion =
       AnimationController(
         vsync: this,
-        duration: Duration(milliseconds: GamaDispositivo.baja ? 320 : 640),
+        duration: const Duration(milliseconds: 640),
       )..addStatusListener((estado) {
         if (estado == AnimationStatus.completed) _programarSalto();
       });
@@ -534,7 +786,10 @@ class _FlechaModuloState extends State<_FlechaModulo>
     final rutaVisible = ModalRoute.isCurrentOf(context) ?? true;
     final tickerActivo = TickerMode.valuesOf(context).enabled;
     _visible =
-        rutaVisible && tickerActivo && !MediaQuery.disableAnimationsOf(context);
+        rutaVisible &&
+        tickerActivo &&
+        !GamaDispositivo.baja &&
+        !MediaQuery.disableAnimationsOf(context);
     _sincronizar();
   }
 
@@ -561,13 +816,10 @@ class _FlechaModuloState extends State<_FlechaModulo>
   }
 
   void _programarSalto() {
-    _pausa ??= Timer(
-      Duration(milliseconds: GamaDispositivo.baja ? 2800 : 1800),
-      () {
-        _pausa = null;
-        _animacion.forward(from: 0);
-      },
-    );
+    _pausa ??= Timer(const Duration(milliseconds: 1800), () {
+      _pausa = null;
+      _animacion.forward(from: 0);
+    });
   }
 
   @override
@@ -609,12 +861,7 @@ class _FlechaModuloState extends State<_FlechaModulo>
               animation: _animacion,
               child: Icon(Icons.arrow_forward, color: widget.rojo, size: 26),
               builder: (_, flecha) => Transform.translate(
-                offset: Offset(
-                  (GamaDispositivo.baja ? _unSalto : _dosSaltos).evaluate(
-                    _animacion,
-                  ),
-                  0,
-                ),
+                offset: Offset(_dosSaltos.evaluate(_animacion), 0),
                 child: flecha,
               ),
             ),
@@ -638,7 +885,12 @@ class _FlechaModuloState extends State<_FlechaModulo>
 /// Decoración de la variante con ondas: curvas rosadas en las esquinas y una
 /// cuadrícula de puntos (3 × 4). Las medidas van en proporción al ancho.
 class _OndasPainter extends CustomPainter {
-  const _OndasPainter({required this.tenue});
+  _OndasPainter({required this.tenue, this.ondas, this.puntos, this.reflejo})
+    : super(repaint: Listenable.merge([ondas, puntos, reflejo]));
+
+  final Animation<double>? ondas;
+  final Animation<double>? puntos;
+  final Animation<double>? reflejo;
 
   /// Modo oscuro: mismos dibujos, mucho más suaves.
   final bool tenue;
@@ -663,12 +915,28 @@ class _OndasPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    void onda(Color color, double opacidad, Path camino) => canvas.drawPath(
-      camino,
-      Paint()
-        ..isAntiAlias = true
-        ..color = color.withValues(alpha: opacidad * (tenue ? 0.22 : 1)),
-    );
+    var capa = 0;
+    void onda(Color color, double opacidad, Path camino) {
+      final esquina = switch (capa) {
+        < 3 => Offset(w, 0),
+        < 6 => Offset(0, h),
+        _ => Offset(w, h),
+      };
+      final fase = (ondas?.value ?? 0) * 2 * math.pi;
+      final ajuste = ondas == null ? 0.0 : math.sin(fase + capa * 0.65) * 0.018;
+      capa++;
+      canvas.save();
+      canvas.translate(esquina.dx, esquina.dy);
+      canvas.scale(1 + ajuste, 1 - ajuste);
+      canvas.translate(-esquina.dx, -esquina.dy);
+      canvas.drawPath(
+        camino,
+        Paint()
+          ..isAntiAlias = true
+          ..color = color.withValues(alpha: opacidad * (tenue ? 0.22 : 1)),
+      );
+      canvas.restore();
+    }
 
     // Esquina superior derecha: tres capas, cada una más intensa.
     onda(
@@ -774,14 +1042,21 @@ class _OndasPainter extends CustomPainter {
         ..close(),
     );
 
+    _pintarReflejo(canvas, size);
+
     // Puntos: 3 filas por 4 columnas, bajo la onda de arriba.
-    final punto = Paint()
-      ..isAntiAlias = true
-      ..color = tenue
-          ? _fuerteOscuro.withValues(alpha: 0.35)
-          : const Color(0xFFCA5350);
+    final punto = Paint()..isAntiAlias = true;
+    final color = tenue
+        ? _fuerteOscuro.withValues(alpha: 0.35)
+        : const Color(0xFFCA5350);
     for (var fila = 0; fila < 3; fila++) {
       for (var columna = 0; columna < 4; columna++) {
+        final fase =
+            ((puntos?.value ?? 0) - (fila + columna) * 0.09) * 2 * math.pi;
+        final brillo = math.pow(math.max(0, math.cos(fase)), 4).toDouble();
+        punto.color = color.withValues(
+          alpha: color.a * (puntos == null ? 1 : 0.82 + 0.18 * brillo),
+        );
         canvas.drawCircle(
           Offset(
             w * _xPuntos + columna * w * _pasoPuntos,
@@ -794,6 +1069,36 @@ class _OndasPainter extends CustomPainter {
     }
   }
 
+  void _pintarReflejo(Canvas canvas, Size size) {
+    final avance = reflejo?.value ?? 0;
+    if (avance <= 0 || avance >= 1) return;
+    final ancho = size.width * 0.34;
+    final inclinacion = size.height * 0.45;
+    final x =
+        -ancho - inclinacion + avance * (size.width + 2 * ancho + inclinacion);
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.transform((Matrix4.identity()..setEntry(0, 1, -0.45)).storage);
+    final franja = Rect.fromLTWH(x + inclinacion, 0, ancho, size.height);
+    canvas.drawRect(
+      franja,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            Colors.white.withValues(alpha: tenue ? 0.18 : 0.35),
+            Colors.transparent,
+          ],
+        ).createShader(franja),
+    );
+    canvas.restore();
+  }
+
   @override
-  bool shouldRepaint(_OndasPainter oldDelegate) => oldDelegate.tenue != tenue;
+  bool shouldRepaint(_OndasPainter oldDelegate) =>
+      oldDelegate.tenue != tenue ||
+      oldDelegate.ondas != ondas ||
+      oldDelegate.puntos != puntos ||
+      oldDelegate.reflejo != reflejo;
 }

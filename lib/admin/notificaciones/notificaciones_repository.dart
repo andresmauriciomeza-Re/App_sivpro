@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../auth/auth_service.dart';
@@ -65,6 +66,41 @@ class NotificacionesLocal extends NotificacionesRepository {
   @visibleForTesting
   static DateTime Function() reloj = ahoraBogota;
 
+  @visibleForTesting
+  static DateTime Function() relojCampana = DateTime.now;
+
+  final _pulsosCampana = StreamController<void>.broadcast();
+  Stream<void> get pulsosCampana => _pulsosCampana.stream;
+  DateTime? _ultimaNovedadCampana;
+  bool _ventasConsultadas = false;
+  bool _insumosConsultados = false;
+
+  static bool get _enPrimerPlano {
+    final estado = WidgetsBinding.instance.lifecycleState;
+    return estado == null || estado == AppLifecycleState.resumed;
+  }
+
+  static SonidoAviso get _sonidoPrimeraConsulta =>
+      _enPrimerPlano ? SonidoAviso.silencio : SonidoAviso.sistema;
+
+  SonidoAviso _anunciarNovedad({required bool primeraConsulta}) {
+    if (!_enPrimerPlano) return SonidoAviso.sistema;
+    if (primeraConsulta ||
+        _lista.where((n) => !n.leida).length <= _conteo.value) {
+      return SonidoAviso.silencio;
+    }
+    final ahora = relojCampana();
+    final ultima = _ultimaNovedadCampana;
+    _ultimaNovedadCampana = ahora;
+    if (ultima != null &&
+        !ahora.isBefore(ultima) &&
+        ahora.difference(ultima) < const Duration(seconds: 2)) {
+      return SonidoAviso.silencio;
+    }
+    _pulsosCampana.add(null);
+    return SonidoAviso.novedadEnPrimerPlano;
+  }
+
   final ValueNotifier<int> _conteo = ValueNotifier<int>(0);
   List<Notificacion> _lista = const [];
   int? _usuario;
@@ -115,6 +151,9 @@ class NotificacionesLocal extends NotificacionesRepository {
   void limpiar() {
     unawaited(_quitarDeBarra((_) => true));
     _resumenEnBarra = false;
+    _ventasConsultadas = false;
+    _insumosConsultados = false;
+    _ultimaNovedadCampana = null;
     _usuario = null;
     _cargando = null;
     _lista = const [];
@@ -272,6 +311,8 @@ class NotificacionesLocal extends NotificacionesRepository {
       for (final v in ventas)
         if (v.estado == EstadoVenta.porVerificar) v,
     ];
+    final primeraConsulta = !_ventasConsultadas;
+    _ventasConsultadas = true;
     final vistas = _ventasVistas;
     final ahora = reloj();
     if (vistas == null) {
@@ -290,6 +331,7 @@ class NotificacionesLocal extends NotificacionesRepository {
         _agregar([resumen]);
         if (!_resumenEnBarra) {
           _resumenEnBarra = true;
+          final sonido = _sonidoPrimeraConsulta;
           unawaited(
             _ponerEnBarra(
               IdsBarra.resumenVentas,
@@ -298,6 +340,7 @@ class NotificacionesLocal extends NotificacionesRepository {
                 IdsBarra.resumenVentas,
                 resumen.titulo,
                 resumen.mensaje,
+                sonido: sonido,
               ),
             ),
           );
@@ -318,12 +361,26 @@ class NotificacionesLocal extends NotificacionesRepository {
             ),
       ];
       _agregar(nuevas);
+      var sonido = nuevas.isEmpty
+          ? SonidoAviso.silencio
+          : _anunciarNovedad(primeraConsulta: primeraConsulta);
       for (final nueva in nuevas) {
         final id = IdsBarra.ventas + int.parse(nueva.referencia!);
+        final sonidoDelAviso = sonido;
+        if (sonido == SonidoAviso.novedadEnPrimerPlano) {
+          sonido = SonidoAviso.silencio;
+        }
         unawaited(
-          _ponerEnBarra(id, [
-            nueva.id,
-          ], (t) => t.avisarVenta(id, nueva.titulo, nueva.mensaje)),
+          _ponerEnBarra(
+            id,
+            [nueva.id],
+            (t) => t.avisarVenta(
+              id,
+              nueva.titulo,
+              nueva.mensaje,
+              sonido: sonidoDelAviso,
+            ),
+          ),
         );
       }
     }
@@ -356,6 +413,8 @@ class NotificacionesLocal extends NotificacionesRepository {
       return;
     }
     final activos = insumos.where((i) => i.estado);
+    final primeraConsulta = !_insumosConsultados;
+    _insumosConsultados = true;
     final anteriores = _estadosInsumos;
     final ahora = reloj();
     final actuales = {for (final i in activos) i.id: _estadoDe(i)};
@@ -368,10 +427,11 @@ class NotificacionesLocal extends NotificacionesRepository {
       if (n > 0) {
         if (!_resumenEnBarra) {
           _resumenEnBarra = true;
+          final sonido = _sonidoPrimeraConsulta;
           unawaited(
             _ponerEnBarra(IdsBarra.insumos, const [
               'resumen:insumos',
-            ], (t) => t.avisarInsumos(IdsBarra.insumos, bajos)),
+            ], (t) => t.avisarInsumos(IdsBarra.insumos, bajos, sonido: sonido)),
           );
         }
         _agregar([
@@ -400,10 +460,14 @@ class NotificacionesLocal extends NotificacionesRepository {
       ];
       _agregar(nuevas);
       if (nuevas.isNotEmpty) {
+        final sonido = _anunciarNovedad(primeraConsulta: primeraConsulta);
         unawaited(
-          _ponerEnBarra(IdsBarra.insumos, [
-            for (final nueva in nuevas) nueva.id,
-          ], (t) => t.avisarInsumos(IdsBarra.insumos, empeoraron)),
+          _ponerEnBarra(
+            IdsBarra.insumos,
+            [for (final nueva in nuevas) nueva.id],
+            (t) =>
+                t.avisarInsumos(IdsBarra.insumos, empeoraron, sonido: sonido),
+          ),
         );
       }
     }

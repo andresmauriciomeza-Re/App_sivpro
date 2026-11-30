@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:sivpro_app/admin/screens/admin_dashboard_screen.dart';
 import 'package:sivpro_app/admin/screens/purchases_screen.dart';
 import 'package:sivpro_app/admin/services/indicators_service.dart';
 import 'package:sivpro_app/admin/widgets/module_card.dart';
@@ -87,6 +88,63 @@ void main() {
     await AuthService.instance.login('ana@correo.com', 'Clave1234');
   }
 
+  for (final (hora, saludo, rol, permisoDashboard) in [
+    (5, 'Buenos días', 'Administrador', true),
+    (12, 'Buenas tardes', 'Empleado', false),
+    (19, 'Buenas noches', 'Empleado', false),
+  ]) {
+    testWidgets('Inicio saluda a las $hora con $saludo', (tester) async {
+      SaludoInicioPanel.reloj = () => DateTime(2026, 11, 29, hora);
+      addTearDown(() => SaludoInicioPanel.reloj = DateTime.now);
+      await entrar(rol, [
+        if (permisoDashboard) _ver('Dashboard', 'Dashboard'),
+        _ver('Ventas', 'Ventas'),
+      ]);
+      await _montar(tester);
+      expect(find.text('¡$saludo, Ana!'), findsOneWidget);
+      expect(find.text('👋'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Inicio recalcula el saludo al volver a primer plano', (
+    tester,
+  ) async {
+    var hora = 4;
+    SaludoInicioPanel.reloj = () => DateTime(2026, 11, 29, hora);
+    addTearDown(() => SaludoInicioPanel.reloj = DateTime.now);
+    await entrar('Empleado', [_ver('Ventas', 'Ventas')]);
+    await _montar(tester);
+    expect(find.text('¡Buenas noches, Ana!'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    hora = 5;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('¡Buenos días, Ana!'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('cerrar un selector de Inicio no vuelve a animar el saludo', (
+    tester,
+  ) async {
+    await entrar('Empleado', [_ver('Ventas', 'Ventas')]);
+    await _montar(tester);
+
+    final selector = find.byType(SelectorPeriodo<int>).first;
+    final mes = nombresMes[ahoraBogota().month - 1];
+    final etiqueta = mes[0].toUpperCase() + mes.substring(1);
+    final opacidad = find.descendant(
+      of: find.byType(SaludoInicioPanel),
+      matching: find.byType(Opacity),
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(etiqueta).last);
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(opacidad).opacity, 1);
+  });
+
   group('Empleado', () {
     testWidgets('con Indicadores: el Inicio los muestra sin las tarjetas '
         'Ventas ni Indicadores', (tester) async {
@@ -157,8 +215,55 @@ void main() {
       expect(find.text('Clientes y gestión de ventas.'), findsNothing);
       expect(
         tester.getTopLeft(find.byType(ModuleCard).first).dy,
-        greaterThan(tester.getTopLeft(find.text(_secciones.last)).dy),
+        greaterThan(tester.getTopLeft(find.text(_secciones[2])).dy),
       );
+      expect(find.text(_secciones.last), findsNothing);
+      expect(backend.a('GET /productos-no-conformes'), isEmpty);
+    });
+
+    for (final estado in [403, 503]) {
+      testWidgets('no conformes responde $estado en Inicio', (tester) async {
+        await entrar('Empleado', [
+          _ver('Ventas', 'Ventas'),
+          _ver('Producción', 'Producto No Conforme'),
+        ]);
+        backend.rutas['GET /productos-no-conformes'] = (_) =>
+            errorBackend(estado, 'Respuesta de prueba');
+        await _montar(tester);
+
+        if (estado == 403) {
+          expect(find.text(_secciones.last), findsNothing);
+          expect(find.text('Reintentar'), findsNothing);
+          expect(find.text('Respuesta de prueba'), findsNothing);
+        } else {
+          expect(find.text(_secciones.last), findsOneWidget);
+          expect(find.text('Reintentar'), findsOneWidget);
+          backend.rutas['GET /productos-no-conformes'] = (_) =>
+              respuesta(<Object>[]);
+          await tester.tap(find.text('Reintentar'));
+          await tester.pumpAndSettle();
+          expect(backend.a('GET /productos-no-conformes'), hasLength(2));
+          expect(find.text('Reintentar'), findsNothing);
+        }
+        expect(find.text(_secciones[2]), findsOneWidget);
+      });
+    }
+
+    testWidgets('403 de ventas oculta sus tres indicadores en Inicio', (
+      tester,
+    ) async {
+      await entrar('Empleado', [
+        _ver('Ventas', 'Ventas'),
+        _ver('Ventas', 'Devoluciones'),
+        _ver('Producción', 'Producto No Conforme'),
+      ]);
+      backend.rutas['GET /ventas'] = (_) => errorBackend(403, 'Sin acceso');
+      await _montar(tester);
+      for (final seccion in _secciones.take(3)) {
+        expect(find.text(seccion), findsNothing);
+      }
+      expect(find.text('Reintentar'), findsNothing);
+      expect(find.text(_secciones.last), findsOneWidget);
     });
 
     testWidgets('sin Indicadores: sin indicadores ni tarjeta Ventas', (

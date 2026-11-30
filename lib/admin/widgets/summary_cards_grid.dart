@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../shared/tarjeta_animada.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/paleta_app.dart';
+import 'module_card.dart';
 
 /// Rejilla de 2 columnas con las tarjetas de resumen del inicio.
 ///
@@ -12,7 +14,9 @@ import '../../theme/paleta_app.dart';
 /// mayor entre ese alto de siempre y el alto que necesita el contenido con
 /// la escala de texto del sistema. Todas las tarjetas quedan iguales.
 class SummaryCardsGrid extends StatelessWidget {
-  const SummaryCardsGrid({super.key, required this.cards});
+  const SummaryCardsGrid({super.key, required this.cards, this.indiceEntrada});
+
+  final int? indiceEntrada;
 
   final List<Widget> cards;
 
@@ -37,7 +41,13 @@ class SummaryCardsGrid extends StatelessWidget {
             mainAxisSpacing: _espacio,
             mainAxisExtent: alto,
           ),
-          children: cards,
+          children: [
+            for (final (i, card) in cards.indexed)
+              if (indiceEntrada case final inicio?)
+                TarjetaAnimada(key: card.key, indice: inicio + i, child: card)
+              else
+                card,
+          ],
         );
       },
     );
@@ -52,6 +62,8 @@ class SummaryCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.value,
+    this.numero,
+    this.formatearNumero,
     this.highlight = false,
     this.warning = false,
     this.onTap,
@@ -60,6 +72,8 @@ class SummaryCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String value;
+  final int? numero;
+  final String Function(int)? formatearNumero;
   final bool highlight;
   final bool warning;
   final VoidCallback? onTap;
@@ -91,15 +105,17 @@ class SummaryCard extends StatelessWidget {
           Container(
             width: _icono,
             height: _icono,
-            decoration: BoxDecoration(
-              color: highlight
-                  ? context.pal.rojoBoton(AppColors.red)
-                  : context.pal.campo(Color(0xFFF2EEED)),
-              shape: BoxShape.circle,
-            ),
+            decoration: highlight
+                ? BoxDecoration(
+                    color: context.pal.rojoBoton(AppColors.red),
+                    shape: BoxShape.circle,
+                  )
+                : ModuleCard.decoracionIconoConOndas(context),
             child: Icon(
               icon,
-              color: highlight ? Colors.white : context.pal.rojo(AppColors.red),
+              color: highlight
+                  ? Colors.white
+                  : ModuleCard.colorIconoConOndas(context),
               size: 20,
             ),
           ),
@@ -116,15 +132,22 @@ class SummaryCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: GoogleFonts.poppins(
-                color: highlight || warning
-                    ? context.pal.rojo(AppColors.red)
-                    : context.pal.texto(Colors.black),
-                fontSize: _valorFuente,
-                fontWeight: FontWeight.w600,
+            child: ValorAnimadoTarjeta(
+              valor: numero?.toDouble(),
+              duracion: const Duration(milliseconds: 600),
+              builder: (context, actual) => Text(
+                actual == null
+                    ? value
+                    : (formatearNumero?.call(actual.round()) ??
+                          '${actual.round()}'),
+                maxLines: 1,
+                style: GoogleFonts.poppins(
+                  color: highlight || warning
+                      ? context.pal.rojo(AppColors.red)
+                      : context.pal.texto(Colors.black),
+                  fontSize: _valorFuente,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -135,7 +158,7 @@ class SummaryCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(_radio),
       side: BorderSide(color: context.pal.borde(Color(0xFFE8DDDB))),
     );
-    return Semantics(
+    Widget tarjeta() => Semantics(
       button: onTap != null,
       label: '$title: $value',
       excludeSemantics: true,
@@ -148,5 +171,8 @@ class SummaryCard extends StatelessWidget {
             : InkWell(customBorder: forma, onTap: onTap, child: contenido),
       ),
     );
+    return onTap == null
+        ? tarjeta()
+        : ToqueTarjeta(builder: (_, _) => tarjeta());
   }
 }

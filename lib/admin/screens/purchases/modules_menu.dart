@@ -20,7 +20,7 @@ class ModulesMenuScreen extends StatelessWidget {
     // Empleado: sin las tarjetas Ventas (ya está en la barra) e Indicadores
     // (su contenido se muestra en este mismo Inicio).
     final esEmpleado = AuthService.instance.rol == UserRole.empleado;
-    final tarjetas = <Widget>[
+    final tarjetas = <ModuleCard>[
       if (modulos.contains(ModuloMovil.compras))
         ModuleCard(
           icon: Icons.shopping_cart_outlined,
@@ -68,10 +68,16 @@ class ModulesMenuScreen extends StatelessWidget {
                 child: esEmpleado && modulos.contains(ModuloMovil.indicadores)
                     ? _IndicadoresContenido(
                         titulo: 'Inicio',
+                        enInicio: true,
                         pie: [
-                          for (final tarjeta in tarjetas) ...[
+                          for (final (i, tarjeta) in tarjetas.indexed) ...[
                             const SizedBox(height: 24),
-                            tarjeta,
+                            TarjetaAnimada(
+                              key: ValueKey(tarjeta.title),
+                              indice: i,
+                              memoria: (ModulesMenuScreen, tarjeta.title),
+                              child: tarjeta,
+                            ),
                           ],
                         ],
                       )
@@ -80,6 +86,7 @@ class ModulesMenuScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            const SaludoInicioPanel(),
                             Text(
                               'Inicio',
                               style: GoogleFonts.montserrat(
@@ -101,8 +108,13 @@ class ModulesMenuScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 24),
-                            for (final tarjeta in tarjetas) ...[
-                              tarjeta,
+                            for (final (i, tarjeta) in tarjetas.indexed) ...[
+                              TarjetaAnimada(
+                                key: ValueKey(tarjeta.title),
+                                indice: i,
+                                memoria: (ModulesMenuScreen, tarjeta.title),
+                                child: tarjeta,
+                              ),
                               const SizedBox(height: 24),
                             ],
                             if (tarjetas.isEmpty) ...[

@@ -75,9 +75,10 @@ void main() {
       MaterialApp(
         theme: oscuro ? AppTheme.oscuro : AppTheme.claro,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(letra)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(letra),
+            disableAnimations: true,
+          ),
           child: child!,
         ),
         home: const ProductionModulesScreen(),

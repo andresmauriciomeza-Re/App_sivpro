@@ -186,7 +186,13 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
     );
   }
 
+  final _entradas = EntradasTarjetas();
+
   List<Widget> _buildContent(List<Compra> filtered) {
+    _entradas.actualizar(
+      _purchases.map((e) => e.id),
+      filtered.map((e) => e.id),
+    );
     if (_loading) {
       return const [
         Padding(
@@ -238,7 +244,16 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
         ),
       ];
     }
-    return filtered.map(_buildPurchaseCard).toList();
+    return [
+      for (final (i, purchase) in filtered.indexed)
+        _entradas.tarjeta(
+          purchase.id,
+          i,
+          ToqueTarjeta(
+            builder: (_, presion) => _buildPurchaseCard(purchase, presion),
+          ),
+        ),
+    ];
   }
 
   Widget _buildHeader(BuildContext context) {
@@ -249,7 +264,7 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
     );
   }
 
-  Widget _buildPurchaseCard(Compra purchase) {
+  Widget _buildPurchaseCard(Compra purchase, double presion) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => _navigateToDetail(purchase),
@@ -262,7 +277,10 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
           border: Border.all(color: context.pal.borde(Color(0xFFE8DDDB))),
           boxShadow: [
             BoxShadow(
-              color: context.pal.sombra(Color(0x0A000000)),
+              color: reducirSombra(
+                context.pal.sombra(Color(0x0A000000)),
+                presion,
+              ),
               blurRadius: 3,
               offset: Offset(0, 1),
             ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'tiempo_real.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -32,6 +33,7 @@ class LowStockNotificationService
   static const String _canalId = 'insumos_nivel_minimo';
   static const String _canalVentasId = 'ventas_por_verificar';
   static const String _payload = 'notificaciones_panel';
+  static const _canalTono = MethodChannel('sivpro/campana_notificaciones');
 
   /// El de los avisos que dejó en la barra la versión anterior.
   static const String _payloadAnterior = 'insumos_nivel_minimo';
@@ -304,7 +306,11 @@ class LowStockNotificationService
   }
 
   @override
-  Future<void> avisarInsumos(int id, List<Insumo> nuevos) async {
+  Future<void> avisarInsumos(
+    int id,
+    List<Insumo> nuevos, {
+    SonidoAviso sonido = SonidoAviso.sistema,
+  }) async {
     final String titulo;
     final String cuerpo;
     if (nuevos.length == 1) {
@@ -324,11 +330,13 @@ class LowStockNotificationService
       id,
       titulo,
       cuerpo,
-      const AndroidNotificationDetails(
+      sonido,
+      AndroidNotificationDetails(
         _canalId,
         'Insumos en nivel mínimo',
         channelDescription:
             'Avisos cuando un insumo llega a su nivel mínimo de existencias',
+        silent: sonido == SonidoAviso.silencio,
         importance: Importance.high,
         priority: Priority.high,
       ),
@@ -336,30 +344,41 @@ class LowStockNotificationService
   }
 
   @override
-  Future<void> avisarVenta(int id, String titulo, String cuerpo) =>
-      _mostrarDelPanel(
-        id,
-        titulo,
-        cuerpo,
-        const AndroidNotificationDetails(
-          _canalVentasId,
-          'Ventas por verificar',
-          channelDescription: 'Avisos de ventas nuevas por verificar',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      );
+  Future<void> avisarVenta(
+    int id,
+    String titulo,
+    String cuerpo, {
+    SonidoAviso sonido = SonidoAviso.sistema,
+  }) => _mostrarDelPanel(
+    id,
+    titulo,
+    cuerpo,
+    sonido,
+    AndroidNotificationDetails(
+      _canalVentasId,
+      'Ventas por verificar',
+      channelDescription: 'Avisos de ventas nuevas por verificar',
+      silent: sonido == SonidoAviso.silencio,
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
 
   Future<void> _mostrarDelPanel(
     int id,
     String titulo,
     String cuerpo,
+    SonidoAviso sonido,
     AndroidNotificationDetails android,
   ) async {
     if (!_plataformaSoportada) return;
     await _permisoListo();
     // Si la sesión se cerró mientras tanto, no se muestra nada.
-    if (!_permitido || !_esPersonal) return;
+    if (!_esPersonal) return;
+    if (!_permitido) {
+      await _sonarSiNoSePublico(sonido);
+      return;
+    }
     try {
       await _plugin.show(
         id,
@@ -367,16 +386,30 @@ class LowStockNotificationService
         cuerpo,
         NotificationDetails(
           android: android,
-          iOS: const DarwinNotificationDetails(
+          iOS: DarwinNotificationDetails(
             presentAlert: true,
             presentBadge: true,
-            presentSound: true,
+            presentSound: sonido != SonidoAviso.silencio,
           ),
         ),
         payload: _payload,
       );
     } catch (_) {
-      // Una notificación fallida no debe afectar a la app.
+      await _sonarSiNoSePublico(sonido);
+    }
+  }
+
+  Future<void> _sonarSiNoSePublico(SonidoAviso sonido) async {
+    if (sonido != SonidoAviso.novedadEnPrimerPlano ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        !_esPersonal ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    try {
+      await _canalTono.invokeMethod<void>('sonar');
+    } catch (_) {
+      // El tono alternativo es opcional si el sistema no lo puede reproducir.
     }
   }
 

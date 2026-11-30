@@ -127,7 +127,13 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen>
     );
   }
 
+  final _entradas = EntradasTarjetas();
+
   List<Widget> _buildContent(List<Proveedor> filtered) {
+    _entradas.actualizar(
+      _providers.map((e) => e.id),
+      filtered.map((e) => e.id),
+    );
     if (_loading) {
       return const [
         Padding(
@@ -182,7 +188,7 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen>
       const SizedBox(height: 28),
       for (var i = 0; i < filtered.length; i++) ...[
         if (i > 0) const SizedBox(height: 18),
-        _providerCard(filtered[i]),
+        _entradas.tarjeta(filtered[i].id, i, _providerCard(filtered[i])),
       ],
     ];
   }

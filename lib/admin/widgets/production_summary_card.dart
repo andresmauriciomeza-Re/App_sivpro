@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../network/api_exception.dart';
+import '../../shared/tarjeta_animada.dart';
 import '../../shared/tiempo_real.dart';
 import '../services/production_summary_service.dart';
 import '../../theme/paleta_app.dart';
 
 /// Tarjeta "Resumen de Hoy" con las órdenes de producción reales.
 class ProductionSummaryCard extends StatefulWidget {
-  const ProductionSummaryCard({super.key});
+  const ProductionSummaryCard({super.key, this.recarga = 0});
+
+  final int recarga;
 
   @override
   State<ProductionSummaryCard> createState() => _ProductionSummaryCardState();
@@ -24,12 +27,19 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
   ProductionSummary? _summary;
   String? _error;
   bool _loading = true;
+  bool _prohibido = false;
 
   @override
   void initState() {
     super.initState();
     _load();
     escucharCambios({'ordenes-produccion'}, () => _load(silenciosa: true));
+  }
+
+  @override
+  void didUpdateWidget(ProductionSummaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.recarga != oldWidget.recarga) _load();
   }
 
   Future<void> _load({bool silenciosa = false}) => consultarUnaVez(() async {
@@ -44,11 +54,17 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
       if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _summary = summary;
+        _prohibido = false;
         _error = null;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted || silenciosa) return;
+      if (!aceptarRecarga(silenciosa)) return;
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() => _prohibido = true);
+        return;
+      }
+      if (silenciosa) return;
       setState(() {
         _loading = false;
         _error = error is ApiException
@@ -60,8 +76,10 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
 
   @override
   Widget build(BuildContext context) {
+    if (_prohibido) return const SizedBox.shrink();
     final summary = _summary;
     return Container(
+      margin: const EdgeInsets.only(top: 34),
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(36, 34, 36, 36),
       decoration: BoxDecoration(
@@ -86,7 +104,7 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
               Expanded(
                 child: _summaryValue(
                   'ÓRDENES ACTIVAS',
-                  summary == null ? '—' : '${summary.ordenesActivas}',
+                  summary?.ordenesActivas,
                   'Pendientes y en proceso',
                   _valueRed,
                 ),
@@ -94,7 +112,7 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
               Expanded(
                 child: _summaryValue(
                   'COMPLETADAS HOY',
-                  summary == null ? '—' : '${summary.completadasHoy}',
+                  summary?.completadasHoy,
                   'Terminadas hoy',
                   _valueGreen,
                 ),
@@ -118,7 +136,7 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
     );
   }
 
-  Widget _summaryValue(String label, String value, String hint, Color color) {
+  Widget _summaryValue(String label, int? value, String hint, Color color) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -131,7 +149,14 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
           ),
         ),
         const SizedBox(height: 10),
-        Text(value, style: GoogleFonts.poppins(color: color, fontSize: 42)),
+        ValorAnimadoTarjeta(
+          valor: value?.toDouble(),
+          duracion: const Duration(milliseconds: 600),
+          builder: (context, actual) => Text(
+            actual == null ? '—' : '${actual.round()}',
+            style: GoogleFonts.poppins(color: color, fontSize: 42),
+          ),
+        ),
         Text(
           hint,
           style: GoogleFonts.poppins(

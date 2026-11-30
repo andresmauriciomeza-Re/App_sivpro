@@ -1,5 +1,8 @@
 import '../services/insumos_repository.dart';
 
+/// Cómo se anuncia un aviso en la barra del teléfono.
+enum SonidoAviso { sistema, silencio, novedadEnPrimerPlano }
+
 /// Barra de notificaciones del teléfono, vista desde la lista del panel.
 ///
 /// La lista decide qué es nuevo (con su línea base guardada) y pide mostrarlo
@@ -7,10 +10,19 @@ import '../services/insumos_repository.dart';
 /// las pruebas ponen una falsa.
 abstract class BarraTelefono {
   /// Un solo aviso para los [insumos] que acaban de generar notificación.
-  Future<void> avisarInsumos(int id, List<Insumo> insumos);
+  Future<void> avisarInsumos(
+    int id,
+    List<Insumo> insumos, {
+    SonidoAviso sonido = SonidoAviso.sistema,
+  });
 
   /// Aviso de ventas: una venta nueva o el resumen de la primera vez.
-  Future<void> avisarVenta(int id, String titulo, String cuerpo);
+  Future<void> avisarVenta(
+    int id,
+    String titulo,
+    String cuerpo, {
+    SonidoAviso sonido = SonidoAviso.sistema,
+  });
 
   Future<void> cancelar(int id);
 }
