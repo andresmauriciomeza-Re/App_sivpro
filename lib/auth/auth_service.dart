@@ -1,5 +1,11 @@
-import 'package:flutter/foundation.dart';
+import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../config/api_config.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
 import 'models/usuario.dart';
@@ -24,10 +30,19 @@ class AuthService extends ChangeNotifier {
   Usuario? _usuario;
   bool _fromPanel = false;
   bool _manejandoExpiracion = false;
+  bool _sesionTradicional = false;
+  int _revisionSesion = 0;
+  int _revisionVinculoGoogle = 0;
+  bool _vinculoGooglePendiente = false;
+  bool _cambioGoogleEnCurso = false;
+  Future<void>? _inicioGoogle;
+  bool _googleHabilitado = ApiConfig.googleSignInEnabled;
+  Future<void> Function() _inicializarGoogle = _inicializarSdkGoogle;
+  Future<String?> Function() _obtenerIdentidadGoogle = _obtenerTokenFirebase;
   final List<VoidCallback> _limpiezas = [];
 
-  /// Se invoca cuando el backend invalida una sesión que estaba activa.
-  void Function(String message)? onSessionExpired;
+  /// Informa al gestor de navegación que una sesión activa terminó.
+  void Function(String mensaje, {required bool confirmada})? onSesionTerminada;
 
   Usuario? get usuario => _usuario;
   String? get currentEmail => _usuario?.correo;
@@ -63,26 +78,325 @@ class AuthService extends ChangeNotifier {
     return _usuario?.puedeVer(modulo, nombre, privilegio: privilegio) ?? false;
   }
 
+  static bool get admiteGoogle =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get googleDisponible => _googleHabilitado && admiteGoogle;
+  bool get cambioGoogleEnCurso => _cambioGoogleEnCurso;
+  bool get vinculoGooglePendiente => _vinculoGooglePendiente;
+
+  /// Si el cambio fue aceptado, un valor anterior deja de ser utilizable.
+  bool? get googleVinculado =>
+      _vinculoGooglePendiente ? null : _usuario?.googleVinculado;
+
+  static Future<void> inicializarFirebase() async {
+    if (!admiteGoogle || Firebase.apps.isNotEmpty) return;
+
+    // Android carga las opciones generadas desde google-services.json.
+    await Firebase.initializeApp();
+    // Descarta una identidad temporal si la app se cerró durante el flujo.
+    final autenticacion = FirebaseAuth.instance;
+    if (autenticacion.currentUser != null) await autenticacion.signOut();
+  }
+
+  @visibleForTesting
+  void configurarGoogleParaPruebas({
+    Future<void> Function()? inicializar,
+    Future<String?> Function()? obtenerToken,
+    bool habilitado = ApiConfig.googleSignInEnabled,
+  }) {
+    _inicializarGoogle = inicializar ?? _inicializarSdkGoogle;
+    _obtenerIdentidadGoogle = obtenerToken ?? _obtenerTokenFirebase;
+    _googleHabilitado = habilitado;
+    _inicioGoogle = null;
+  }
+
+  static Future<void> _inicializarSdkGoogle() async {
+    await inicializarFirebase();
+    await GoogleSignIn.instance.initialize();
+  }
+
+  static Future<String> _obtenerTokenFirebase() async {
+    final cuenta = await GoogleSignIn.instance.authenticate();
+    final tokenGoogle = cuenta.authentication.idToken;
+    if (tokenGoogle == null || tokenGoogle.isEmpty) {
+      throw const ApiException(
+        'Google no devolvió una credencial válida. Inténtalo de nuevo.',
+      );
+    }
+
+    final autenticacion = FirebaseAuth.instance;
+    final resultado = await autenticacion.signInWithCredential(
+      GoogleAuthProvider.credential(idToken: tokenGoogle),
+    );
+    try {
+      final tokenFirebase = await resultado.user?.getIdToken();
+      if (tokenFirebase == null || tokenFirebase.isEmpty) {
+        throw const ApiException(
+          'No se pudo obtener la credencial de Google. Inténtalo de nuevo.',
+        );
+      }
+      return tokenFirebase;
+    } finally {
+      await autenticacion.signOut();
+    }
+  }
+
+  /// Obtiene un Firebase ID token temporal para la validación del backend.
+  Future<String?> verificarIdentidadConGoogle() async {
+    _exigirGoogleHabilitado();
+    try {
+      final inicio = _inicioGoogle ??= _inicializarGoogle();
+      try {
+        await inicio;
+      } catch (_) {
+        if (identical(_inicioGoogle, inicio)) _inicioGoogle = null;
+        rethrow;
+      }
+      return await _obtenerIdentidadGoogle();
+    } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) return null;
+
+      throw ApiException(switch (error.code) {
+        GoogleSignInExceptionCode.clientConfigurationError =>
+          'La configuración de Google Sign-In no está disponible. Contacta con soporte.',
+        GoogleSignInExceptionCode.providerConfigurationError =>
+          'Google Sign-In no está disponible en este dispositivo.',
+        GoogleSignInExceptionCode.interrupted ||
+        GoogleSignInExceptionCode.uiUnavailable =>
+          'No se completó la selección de cuenta. Inténtalo de nuevo.',
+        _ =>
+          'No se pudo conectar con Google. Revisa tu conexión e inténtalo de nuevo.',
+      });
+    } on FirebaseAuthException catch (error) {
+      throw ApiException(switch (error.code) {
+        'network-request-failed' =>
+          'Sin conexión. Revisa tu conexión a internet e inténtalo de nuevo.',
+        'operation-not-allowed' ||
+        'invalid-credential' ||
+        'invalid-api-key' ||
+        'app-not-authorized' =>
+          'El acceso con Google no está disponible. Contacta con soporte.',
+        'account-exists-with-different-credential' =>
+          'Esta identidad usa otro método de acceso. Continúa con tu método habitual.',
+        'user-disabled' =>
+          'Esta cuenta de Google no puede usarse para acceder.',
+        'too-many-requests' =>
+          'Demasiados intentos. Espera e inténtalo de nuevo.',
+        _ =>
+          'No se pudo verificar tu identidad con Google. Inténtalo de nuevo.',
+      });
+    } on FirebaseException {
+      throw const ApiException(
+        'El acceso con Google no está disponible. Contacta con soporte.',
+      );
+    }
+  }
+
+  Future<Usuario?> loginConGoogle() async {
+    final revision = _revisionSesion;
+    final idToken = await verificarIdentidadConGoogle();
+    if (idToken == null) return null;
+    _exigirMismaSesion(revision);
+
+    final api = ApiClient.instance;
+    final datos = await _conErroresGoogle(
+      () => api.postConFirebase('/auth/google', idToken),
+    );
+    final (token, usuario) = _leerRespuestaLogin(datos);
+
+    // El JWT solo se publica y persiste después de validar el perfil.
+    final datosPerfil = await _conErroresGoogle(
+      () => api.getConJwtProvisional('/auth/me', token),
+    );
+    final perfil = _usuarioDeRespuesta(datosPerfil);
+    if (perfil.id <= 0 ||
+        perfil.id != usuario.id ||
+        perfil.nombre.trim().isEmpty ||
+        perfil.correo.trim().isEmpty) {
+      throw const ApiException('No se pudo validar tu perfil de SIVPRO.');
+    }
+    if (perfil.userRole == null) {
+      throw const ApiException('Tu cuenta no tiene un rol habilitado.');
+    }
+    _exigirMismaSesion(revision);
+    return _guardarSesion(token, perfil, tradicional: false);
+  }
+
+  /// Devuelve false si el usuario cancela la selección de cuenta.
+  Future<bool> vincularGoogle(String contrasena) =>
+      _cambiarVinculoGoogle(contrasena, (revision) async {
+        if (!_sesionTradicional) {
+          throw const ApiException(
+            'Inicia sesión con tu correo y contraseña para vincular Google.',
+            code: 'SESION_TRADICIONAL_REQUERIDA',
+          );
+        }
+        final idToken = await verificarIdentidadConGoogle();
+        if (idToken == null) return false;
+
+        _exigirMismaSesion(revision);
+        await _conErroresGoogle(
+          () => ApiClient.instance.post(
+            '/auth/google/vincular',
+            body: {'contrasena': contrasena, 'firebaseIdToken': idToken},
+            soloCodigosDeSesion: true,
+          ),
+          vinculando: true,
+        );
+        _exigirMismaSesion(revision);
+        _vinculoGooglePendiente = true;
+        _revisionVinculoGoogle++;
+        return true;
+      });
+
+  Future<void> desvincularGoogle(String contrasena) =>
+      _cambiarVinculoGoogle(contrasena, (revision) async {
+        await _conErroresGoogle(
+          () => ApiClient.instance.post(
+            '/auth/google/desvincular',
+            body: {'contrasena': contrasena},
+            soloCodigosDeSesion: true,
+          ),
+        );
+        // El servidor invalida la sesión que realizó la desvinculación.
+        if (_revisionSesion == revision) {
+          await _invalidarSesion(
+            'Desvinculaste tu cuenta de Google. Inicia sesión nuevamente.',
+            confirmada: true,
+          );
+        }
+      });
+
+  Future<T> _cambiarVinculoGoogle<T>(
+    String contrasena,
+    Future<T> Function(int revision) cambiar,
+  ) async {
+    final revision = _confirmarSesionParaGoogle(contrasena);
+    if (_cambioGoogleEnCurso) {
+      throw const ApiException('Ya hay una operación con Google en curso.');
+    }
+    if (_vinculoGooglePendiente) {
+      throw const ApiException('Actualiza el perfil antes de continuar.');
+    }
+    _cambioGoogleEnCurso = true;
+    notifyListeners();
+    try {
+      return await cambiar(revision);
+    } finally {
+      _cambioGoogleEnCurso = false;
+      notifyListeners();
+    }
+  }
+
+  void _exigirGoogleHabilitado() {
+    if (!googleDisponible) {
+      throw const ApiException(
+        'El acceso con Google no está disponible. Inicia sesión con tu correo y contraseña.',
+        code: 'GOOGLE_SIGN_IN_DESHABILITADO',
+      );
+    }
+  }
+
+  int _confirmarSesionParaGoogle(String contrasena) {
+    _exigirGoogleHabilitado();
+    if (!isAuthenticated) {
+      throw const ApiException('Inicia sesión nuevamente para continuar.');
+    }
+    if (contrasena.isEmpty) {
+      throw const ApiException('Ingresa tu contraseña actual para continuar.');
+    }
+    return _revisionSesion;
+  }
+
+  void _exigirMismaSesion(int revision) {
+    if (revision != _revisionSesion) {
+      throw const ApiException(
+        'Tu sesión cambió. Vuelve a intentar la operación.',
+      );
+    }
+  }
+
+  Future<T> _conErroresGoogle<T>(
+    Future<T> Function() solicitar, {
+    bool vinculando = false,
+  }) async {
+    try {
+      return await solicitar();
+    } on ApiException catch (error) {
+      final statusCode = error.statusCode;
+      if (statusCode == null) rethrow;
+      final mensaje = switch (error.code) {
+        'GOOGLE_TOKEN_INVALIDO' || 'GOOGLE_TOKEN_REVOCADO' =>
+          'Tu credencial de Google ya no es válida. Vuelve a seleccionar tu cuenta.',
+        'GOOGLE_TOKEN_EXPIRADO' || 'GOOGLE_AUTENTICACION_REQUERIDA' =>
+          'Vuelve a autenticarte con Google para continuar.',
+        'ACCESO_GOOGLE_NO_HABILITADO' =>
+          vinculando
+              ? 'Usa una cuenta de Google con el mismo correo verificado de SIVPRO.'
+              : 'Esta cuenta no tiene acceso con Google. Inicia sesión con tu correo y contraseña y vincula Google cuando la opción esté disponible.',
+        'GOOGLE_SIGN_IN_DESHABILITADO' =>
+          'El acceso con Google no está disponible. Inicia sesión con tu correo y contraseña.',
+        'GOOGLE_VINCULO_EN_CONFLICTO' =>
+          'No se pudo vincular esta cuenta de Google. Revisa la cuenta seleccionada.',
+        'CONFIRMACION_LOCAL_RECHAZADA' =>
+          'No se pudo confirmar tu cuenta. Revisa tu contraseña actual.',
+        'CONFIRMACION_GOOGLE_INVALIDA' =>
+          'No se pudieron validar los datos de confirmación. Inténtalo de nuevo.',
+        'SESION_TRADICIONAL_REQUERIDA' =>
+          'Inicia sesión con tu correo y contraseña para vincular Google.',
+        'DEMASIADOS_INTENTOS' =>
+          'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+        'FIREBASE_NO_DISPONIBLE' || 'AUTENTICACION_NO_DISPONIBLE' =>
+          'La autenticación con Google no está disponible en este momento. Inténtalo más tarde.',
+        _ when error.hasSessionCode => ApiException.sessionMessageFor(
+          error.code,
+        ),
+        _ when statusCode == 429 =>
+          'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+        _ =>
+          'No se pudo completar la operación con Google. Inténtalo de nuevo.',
+      };
+      throw ApiException(mensaje, statusCode: statusCode, code: error.code);
+    }
+  }
+
   Future<Usuario> login(String correo, String contrasena) async {
     final data = await ApiClient.instance.post(
       '/auth/login',
       auth: false,
       body: {'correo': correo.trim(), 'contrasena': contrasena},
     );
+    final (token, usuario) = _leerRespuestaLogin(data);
+    return _guardarSesion(token, usuario, tradicional: true);
+  }
+
+  (String, Usuario) _leerRespuestaLogin(dynamic data) {
     if (data is! Map<String, dynamic>) {
       throw const ApiException('Respuesta inesperada del servidor.');
     }
     final token = data['token'];
     final usuarioJson = data['usuario'];
-    if (token is! String || usuarioJson is! Map<String, dynamic>) {
+    if (token is! String ||
+        token.trim().isEmpty ||
+        usuarioJson is! Map<String, dynamic>) {
       throw const ApiException('Respuesta inesperada del servidor.');
     }
+    return (token, Usuario.fromJson(usuarioJson));
+  }
 
-    final usuario = Usuario.fromJson(usuarioJson);
+  Future<Usuario> _guardarSesion(
+    String token,
+    Usuario usuario, {
+    required bool tradicional,
+  }) async {
     _ejecutarLimpiezas();
+    _revisionSesion++;
     _token = token;
     _usuario = usuario;
     _fromPanel = false;
+    _sesionTradicional = tradicional;
+    _vinculoGooglePendiente = false;
     try {
       await TokenStorage.instance.write(token);
     } catch (_) {
@@ -110,6 +424,9 @@ class AuthService extends ChangeNotifier {
     try {
       final data = await ApiClient.instance.get('/auth/me');
       _usuario = _usuarioDeRespuesta(data);
+      _sesionTradicional = _tieneOrigenTradicional(token);
+      _vinculoGooglePendiente = false;
+      _revisionSesion++;
       notifyListeners();
       return true;
     } on ApiException catch (error) {
@@ -118,6 +435,24 @@ class AuthService extends ChangeNotifier {
         return false;
       }
       rethrow;
+    }
+  }
+
+  /// El backend ya validó el JWT con /me. El origen solo permite evitar
+  /// mostrar el selector cuando ese JWT no sirve para vincular Google.
+  bool _tieneOrigenTradicional(String token) {
+    final partes = token.split('.');
+    if (partes.length != 3) return false;
+    try {
+      final contenido = utf8.decode(
+        base64Url.decode(base64Url.normalize(partes[1])),
+      );
+      final datos = jsonDecode(contenido);
+      // El backend considera de contraseña los JWT antiguos sin origen.
+      return datos is Map<String, dynamic> &&
+          (datos['origen'] == null || datos['origen'] == 'contrasena');
+    } on FormatException {
+      return false;
     }
   }
 
@@ -141,10 +476,28 @@ class AuthService extends ChangeNotifier {
 
   /// Refresca el usuario de la sesión con `GET /auth/me`.
   Future<Usuario> refrescarPerfil() async {
-    final sesion = _token;
-    final data = await ApiClient.instance.get('/auth/me');
+    final sesion = _revisionSesion;
+    final vinculo = _revisionVinculoGoogle;
+    final dynamic data;
+    try {
+      data = await ApiClient.instance.get('/auth/me');
+    } on ApiException catch (error) {
+      if ((error.statusCode ?? 0) < 500) rethrow;
+      throw ApiException(
+        'No se pudo actualizar el perfil. Inténtalo de nuevo.',
+        statusCode: error.statusCode,
+        code: error.code,
+      );
+    }
     final usuario = _usuarioDeRespuesta(data);
-    if (_token != sesion || !isAuthenticated) return usuario;
+    if (_revisionSesion != sesion || !isAuthenticated) return usuario;
+    // Una consulta iniciada antes de aceptar o confirmar el cambio puede
+    // devolver un perfil anterior y no debe reemplazar el vigente.
+    if (_revisionVinculoGoogle != vinculo) return _usuario!;
+    if (_vinculoGooglePendiente && usuario.googleVinculado == true) {
+      _vinculoGooglePendiente = false;
+      _revisionVinculoGoogle++;
+    }
     _usuario = usuario;
     notifyListeners();
     return usuario;
@@ -274,9 +627,12 @@ class AuthService extends ChangeNotifier {
   /// Limpia primero la memoria (usuario y permisos) y siempre notifica, aunque
   /// falle el borrado del token, para que la app pueda volver al login.
   Future<void> _limpiarSesion() async {
+    _revisionSesion++;
     _token = null;
     _usuario = null;
     _fromPanel = false;
+    _sesionTradicional = false;
+    _vinculoGooglePendiente = false;
     _ejecutarLimpiezas();
     try {
       await TokenStorage.instance.delete();
@@ -287,19 +643,26 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<void> _manejarSesionExpirada(ApiException error) async {
-    if (_usuario == null || _manejandoExpiracion) return;
-    _manejandoExpiracion = true;
+  Future<void> _manejarSesionExpirada(ApiException error) {
     // Con código de sesión conocido se muestra el texto del backend; un 401
     // sin código (p. ej. "Token no proporcionado.") usa el mensaje genérico.
     final mensaje = error.hasSessionCode && error.message.isNotEmpty
         ? error.message
         : ApiException.sessionMessageFor(error.code);
+    return _invalidarSesion(mensaje);
+  }
+
+  Future<void> _invalidarSesion(
+    String mensaje, {
+    bool confirmada = false,
+  }) async {
+    if (_usuario == null || _manejandoExpiracion) return;
+    _manejandoExpiracion = true;
     try {
       await _limpiarSesion();
     } finally {
       _manejandoExpiracion = false;
     }
-    onSessionExpired?.call(mensaje);
+    onSesionTerminada?.call(mensaje, confirmada: confirmada);
   }
 }

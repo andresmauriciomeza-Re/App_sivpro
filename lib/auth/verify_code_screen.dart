@@ -22,7 +22,12 @@ class VerifyCodeScreen extends StatefulWidget {
 class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
   static const Color splashRojo = Color(0xE6C32828);
   static const Color verdeExito = Color(0xFF34A853);
-  static const Color campoGris = Color(0xFFF2F2F2);
+  static const campoGris = Color(0xFFE9E5E1);
+  static const bordeCasilla = Color(0xFF8C8078);
+  static const rojoCasilla = Color(0xFFC32828);
+  static final fondoCasilla = WidgetStateColor.resolveWith(
+    (states) => states.contains(WidgetState.focused) ? Colors.white : campoGris,
+  );
 
   final List<TextEditingController> _controllers = List.generate(
     6,
@@ -141,6 +146,26 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
     }
   }
 
+  InputDecoration _decoracionCasilla(bool diligenciada) {
+    final radio = BorderRadius.circular(14);
+    return InputDecoration(
+      counterText: '',
+      filled: true,
+      fillColor: fondoCasilla,
+      contentPadding: const EdgeInsets.symmetric(vertical: 16),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: radio,
+        borderSide: BorderSide(
+          color: diligenciada ? rojoCasilla : bordeCasilla,
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: radio,
+        borderSide: const BorderSide(color: rojoCasilla, width: 1.5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -243,41 +268,30 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 1.5,
                                   ),
-                                  child: TextField(
-                                    controller: _controllers[i],
-                                    focusNode: _focusNodes[i],
-                                    textAlign: TextAlign.center,
-                                    keyboardType: TextInputType.number,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.digitsOnly,
-                                    ],
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black87,
-                                    ),
-                                    decoration: InputDecoration(
-                                      counterText: '',
-                                      filled: true,
-                                      fillColor: campoGris,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            vertical: 16,
-                                          ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                        borderSide: BorderSide.none,
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                        borderSide: const BorderSide(
-                                          color: splashRojo,
-                                          width: 1.4,
+                                  child: ValueListenableBuilder(
+                                    valueListenable: _controllers[i],
+                                    builder: (context, value, child) {
+                                      return TextField(
+                                        controller: _controllers[i],
+                                        focusNode: _focusNodes[i],
+                                        textAlign: TextAlign.center,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                        ],
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.black87,
                                         ),
-                                      ),
-                                    ),
-                                    onChanged: (value) =>
-                                        _onDigitChanged(i, value),
+                                        decoration: _decoracionCasilla(
+                                          value.text.isNotEmpty,
+                                        ),
+                                        onChanged: (value) =>
+                                            _onDigitChanged(i, value),
+                                      );
+                                    },
                                   ),
                                 ),
                               );

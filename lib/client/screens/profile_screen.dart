@@ -6,6 +6,7 @@ import '../../auth/auth_service.dart';
 import '../../network/api_exception.dart';
 import '../../shared/initials.dart';
 import '../../shared/modo_oscuro_controller.dart';
+import '../../shared/tarjeta_cuenta_google.dart';
 import '../../shared/tarjeta_modo_oscuro.dart';
 import '../../shared/validators.dart';
 import '../../theme/paleta_app.dart';
@@ -90,6 +91,7 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
   }
 
   void _iniciarEdicion() {
+    if (AuthService.instance.cambioGoogleEnCurso) return;
     setState(() => _editando = true);
   }
 
@@ -352,6 +354,11 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                   bordeEnClaro: false,
                 ),
               ),
+              TarjetaCuentaGoogle(
+                bloqueada: _editando || _guardando,
+                radio: 16,
+                sobreBarraPanel: false,
+              ),
               const SizedBox(height: 20),
 
               if (_editando) ...[
@@ -460,12 +467,14 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
       children: [
         Icon(icon, size: 14, color: context.pal.texto(Colors.black)),
         const SizedBox(width: 6),
-        Text(
-          texto,
-          style: GoogleFonts.poppins(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: context.pal.secundario(Colors.black54),
+        Flexible(
+          child: Text(
+            texto,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.pal.secundario(Colors.black54),
+            ),
           ),
         ),
       ],

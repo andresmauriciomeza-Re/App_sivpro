@@ -45,6 +45,20 @@ void main() {
     expect(usuario.userRole, isNull);
   });
 
+  for (final (caso, json, esperado) in [
+    ('vinculada', {'googleVinculado': true}, true),
+    ('no vinculada', {'googleVinculado': false}, false),
+    ('ausente', <String, Object?>{}, null),
+    ('nula', {'googleVinculado': null}, null),
+    ('incompatible', {'googleVinculado': 'false'}, null),
+  ]) {
+    test('Usuario.fromJson interpreta el estado Google $caso', () {
+      final usuario = Usuario.fromJson({...json, 'rol': 'Cliente'});
+      expect(usuario.googleVinculado, esperado);
+      expect(usuario.userRole, UserRole.cliente);
+    });
+  }
+
   test('Usuario.fromJson sigue reconociendo los roles', () {
     expect(Usuario.fromJson({'rol': 'Administrador'}).userRole, UserRole.admin);
     expect(Usuario.fromJson({'rol': 'empleado'}).userRole, UserRole.empleado);

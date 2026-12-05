@@ -15,6 +15,11 @@ class ApiConfig {
     defaultValue: 'https://sivpro-backend.onrender.com/api',
   );
 
+  /// Se activa explícitamente en las compilaciones contra el backend local.
+  static const bool googleSignInEnabled = bool.fromEnvironment(
+    'GOOGLE_SIGN_IN_ENABLED',
+  );
+
   /// Render gratuito puede tardar casi un minuto en despertar.
   static const Duration timeout = Duration(seconds: 60);
 

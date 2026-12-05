@@ -1,15 +1,28 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sivpro_app/admin/screens/purchases_screen.dart' as personal;
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/auth/login_screen.dart';
+import 'package:sivpro_app/auth/session_manager.dart';
+import 'package:sivpro_app/auth/token_storage.dart';
 import 'package:sivpro_app/client/screens/cart_screen.dart';
 import 'package:sivpro_app/client/screens/home_screen.dart';
 import 'package:sivpro_app/client/screens/menu_screen.dart';
 import 'package:sivpro_app/client/screens/my_orders_screen.dart';
 import 'package:sivpro_app/client/screens/profile_screen.dart';
 import 'package:sivpro_app/client/widgets/bottom_nav.dart';
+import 'package:sivpro_app/shared/mensaje_app.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
+import 'package:sivpro_app/shared/tarjeta_cuenta_google.dart';
 import 'package:sivpro_app/shared/tarjeta_modo_oscuro.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
@@ -18,29 +31,122 @@ import 'package:sivpro_app/shared/tiempo_real.dart';
 
 import 'support/backend_falso.dart';
 
+const _capturasGoogle = bool.fromEnvironment('CAPTURAS_PERFIL_GOOGLE');
+const _marcoCaptura = ValueKey('perfil-google-captura');
+
 Future<void> _montar(
   WidgetTester tester,
   Widget pantalla, {
   double ancho = 420,
   double letra = 1,
+  SessionManager? gestor,
 }) async {
-  tester.view.physicalSize = Size(ancho, 1400);
+  tester.view.physicalSize = Size(ancho, _capturasGoogle ? 900 : 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       // Tema de la app para el cliente: claro (ver temaOscuroActivo).
       theme: AppTheme.claro,
+      navigatorKey: gestor?.navigatorKey,
+      scaffoldMessengerKey: gestor?.messengerKey,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
           context,
         ).copyWith(textScaler: TextScaler.linear(letra)),
-        child: child!,
+        child: _capturasGoogle
+            ? RepaintBoundary(key: _marcoCaptura, child: child)
+            : child!,
       ),
       home: pantalla,
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _capturarPerfil(WidgetTester tester, String nombre) async {
+  if (!_capturasGoogle) return;
+  final contexto = tester.element(find.byType(TarjetaCuentaGoogle));
+  await tester.runAsync(() async {
+    await precacheImage(const AssetImage('assets/img/google_g.png'), contexto);
+  });
+  await tester.pumpAndSettle();
+  final marco = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_marcoCaptura),
+  );
+  await tester.runAsync(() async {
+    final imagen = await marco.toImage(pixelRatio: 2);
+    try {
+      final datos = await imagen.toByteData(format: ui.ImageByteFormat.png);
+      final carpeta = Directory('build/capturas_google')
+        ..createSync(recursive: true);
+      await File('${carpeta.path}/$nombre.png').writeAsBytes(
+        datos!.buffer.asUint8List(datos.offsetInBytes, datos.lengthInBytes),
+      );
+    } finally {
+      imagen.dispose();
+    }
+  });
+}
+
+Future<void> _fuenteCapturas() async {
+  if (!_capturasGoogle || !Platform.isWindows) return;
+  final raiz = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+  final base = File('$raiz/Fonts/segoeui.ttf');
+  final negrita = File('$raiz/Fonts/segoeuib.ttf');
+  if (!await base.exists() || !await negrita.exists()) return;
+
+  final normal = ByteData.sublistView(await base.readAsBytes());
+  final gruesa = ByteData.sublistView(await negrita.readAsBytes());
+  for (final familia in ['Poppins', 'Montserrat']) {
+    for (final (variante, datos) in [
+      ('regular', normal),
+      ('500', normal),
+      ('600', gruesa),
+      ('700', gruesa),
+    ]) {
+      final fuente = FontLoader('${familia}_$variante')
+        ..addFont(Future.value(datos));
+      await fuente.load();
+    }
+  }
+  final iconos = FontLoader('MaterialIcons')
+    ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+  await iconos.load();
+}
+
+Finder _campoContrasenaGoogle() => find.descendant(
+  of: find.byType(AlertDialog),
+  matching: find.byType(TextField),
+);
+
+Future<void> _abrirDialogoGoogle(
+  WidgetTester tester, {
+  bool desvincular = false,
+}) async {
+  final accion = find.text(
+    desvincular ? 'Desvincular cuenta' : 'Vincular cuenta de Google',
+  );
+  await tester.ensureVisible(accion);
+  await tester.tap(accion);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _confirmarGoogle(
+  WidgetTester tester, {
+  bool desvincular = false,
+  bool esperar = true,
+}) async {
+  await tester.enterText(_campoContrasenaGoogle(), 'Clave de prueba');
+  await tester.tap(
+    find.widgetWithText(FilledButton, desvincular ? 'Desvincular' : 'Vincular'),
+  );
+  if (esperar) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 }
 
 Brightness _brillo(WidgetTester tester, Type pantalla) => Theme.of(
@@ -80,7 +186,10 @@ Future<void> _guardar(
 void main() {
   late BackendFalso backend;
 
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUpAll(() async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await _fuenteCapturas();
+  });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await ModoOscuroController.instance.cambiar(false);
@@ -216,8 +325,9 @@ void main() {
     }
 
     testWidgets('envía solo correo (en minúsculas) y teléfono', (tester) async {
-      backend.rutas['PUT /auth/perfil'] = (_) =>
-          respuesta({'usuario': usuarioJson()});
+      backend.rutas['PUT /auth/perfil'] = (_) => respuesta({
+        'usuario': {...usuarioJson(), 'googleVinculado': true},
+      });
       await _montar(tester, const ProfileScreen());
       await _guardar(
         tester,
@@ -228,6 +338,7 @@ void main() {
         'correo': 'ana.nueva+1@correo.co',
         'telefono': '3001234567',
       });
+      expect(AuthService.instance.usuario?.googleVinculado, isTrue);
     });
 
     for (final (estado, mensaje) in [
@@ -251,5 +362,356 @@ void main() {
         expect(find.text('Guardar'), findsOneWidget); // sigue editando
       });
     }
+  });
+
+  group('cuenta de Google en el perfil', () {
+    late AuthService auth;
+
+    void simularGoogle({
+      bool habilitado = true,
+      Future<String?> Function()? obtenerToken,
+    }) {
+      auth.configurarGoogleParaPruebas(
+        habilitado: habilitado,
+        inicializar: () async {},
+        obtenerToken: obtenerToken ?? () async => 'identidad-de-prueba',
+      );
+    }
+
+    void perfilGoogle(Object? estado, {String rol = 'Cliente'}) {
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta({...usuarioJson(rol: rol), 'googleVinculado': estado});
+    }
+
+    setUp(() {
+      auth = AuthService.instance;
+      simularGoogle();
+      perfilGoogle(false);
+    });
+    tearDown(() => auth.configurarGoogleParaPruebas());
+
+    testWidgets('se oculta cuando Google está deshabilitado', (tester) async {
+      simularGoogle(habilitado: false);
+      await _montar(tester, const ProfileScreen());
+      expect(find.text('Cuenta de Google'), findsNothing);
+      expect(find.text('Vincular cuenta de Google'), findsNothing);
+    });
+
+    for (final (rol, pantalla, estado, etiqueta, accion) in [
+      (
+        'Cliente',
+        const ProfileScreen() as Widget,
+        false,
+        'No vinculada',
+        'Vincular cuenta de Google',
+      ),
+      (
+        'Administrador',
+        const personal.ProfileScreen(),
+        true,
+        'Vinculada',
+        'Desvincular cuenta',
+      ),
+      (
+        'Empleado',
+        const personal.ProfileScreen(),
+        null,
+        'Estado no disponible',
+        'Actualizar perfil',
+      ),
+    ]) {
+      testWidgets('muestra el estado y la acción permitida para $rol', (
+        tester,
+      ) async {
+        // Emula una respuesta antigua que omite el campo.
+        if (estado == null) {
+          backend.rutas['GET /auth/me'] = (_) =>
+              respuesta(usuarioJson(rol: rol));
+        } else {
+          perfilGoogle(estado, rol: rol);
+        }
+        backend.loginComo(rol);
+        await auth.login('ana@correo.com', 'Clave de prueba');
+        await _montar(tester, pantalla);
+        expect(find.text('Cuenta de Google'), findsOneWidget);
+        expect(find.text(etiqueta), findsOneWidget);
+        expect(find.text(accion), findsOneWidget);
+        for (final otra in [
+          'Vincular cuenta de Google',
+          'Desvincular cuenta',
+          'Actualizar perfil',
+        ]) {
+          if (otra != accion) expect(find.text(otra), findsNothing);
+        }
+        if (estado == true) {
+          expect(
+            find.descendant(
+              of: find.byType(TarjetaCuentaGoogle),
+              matching: find.byIcon(Icons.check_circle_outline),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+        if (_capturasGoogle) {
+          await tester.ensureVisible(find.text(accion));
+          await tester.pumpAndSettle();
+          await _capturarPerfil(tester, rol.toLowerCase());
+        }
+      });
+    }
+
+    testWidgets('el estado desconocido solo ofrece volver a consultar', (
+      tester,
+    ) async {
+      perfilGoogle(null);
+      await _montar(tester, const ProfileScreen(), ancho: 360, letra: 1.3);
+      expect(find.text('Estado no disponible'), findsOneWidget);
+      perfilGoogle(false);
+      final actualizar = find.text('Actualizar perfil');
+      await tester.ensureVisible(actualizar);
+      await tester.tap(actualizar);
+      await tester.pumpAndSettle();
+      expect(find.text('No vinculada'), findsOneWidget);
+      expect(find.text('Vincular cuenta de Google'), findsOneWidget);
+      expect(backend.a('GET /auth/me'), hasLength(2));
+      expect(backend.a('POST /auth/google/vincular'), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'el diálogo permite ver la contraseña y cancelar sin enviarla',
+      (tester) async {
+        await _montar(tester, const ProfileScreen());
+        await _abrirDialogoGoogle(tester);
+        await _capturarPerfil(tester, 'dialogo-vincular');
+        final campo = _campoContrasenaGoogle();
+        await tester.enterText(campo, 'Clave de prueba');
+        expect(tester.widget<TextField>(campo).obscureText, isTrue);
+        await tester.tap(find.byTooltip('Mostrar contraseña'));
+        await tester.pump();
+        expect(tester.widget<TextField>(campo).obscureText, isFalse);
+        await tester.tap(find.byTooltip('Ocultar contraseña'));
+        await tester.pump();
+        expect(tester.widget<TextField>(campo).obscureText, isTrue);
+        await tester.tap(find.text('Cancelar'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(backend.a('POST /auth/google/vincular'), isEmpty);
+        await _abrirDialogoGoogle(tester);
+        expect(tester.widget<TextField>(campo).controller!.text, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'espera la confirmación del perfil y bloquea otra vinculación',
+      (tester) async {
+        final perfil = Completer<http.Response>();
+        backend.rutas['POST /auth/google/vincular'] = (_) {
+          backend.rutas['GET /auth/me'] = (_) => perfil.future;
+          return http.Response('', 204);
+        };
+        await _montar(tester, const ProfileScreen());
+        await _abrirDialogoGoogle(tester);
+        await _confirmarGoogle(tester, esperar: false);
+
+        expect(find.text('Vinculada'), findsNothing);
+        expect(find.text('Estado no disponible'), findsOneWidget);
+        final accion = tester.widget<TextButton>(
+          find.descendant(
+            of: find.byType(TarjetaCuentaGoogle),
+            matching: find.byType(TextButton),
+          ),
+        );
+        expect(accion.onPressed, isNull);
+        expect(backend.a('POST /auth/google/vincular'), hasLength(1));
+        expect(backend.a('GET /auth/me'), hasLength(2));
+        perfil.complete(respuesta({...usuarioJson(), 'googleVinculado': true}));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Vinculada'), findsOneWidget);
+        expect(find.text('Cuenta de Google vinculada.'), findsOneWidget);
+        expect(auth.usuario?.googleVinculado, isTrue);
+        final solicitud = backend.a('POST /auth/google/vincular').single;
+        expect(solicitud.headers['authorization'], 'Bearer token-de-prueba');
+        expect(backend.cuerpo(solicitud), {
+          'contrasena': 'Clave de prueba',
+          'firebaseIdToken': 'identidad-de-prueba',
+        });
+      },
+    );
+
+    testWidgets('tras un 204 fallido al actualizar, solo repite el GET', (
+      tester,
+    ) async {
+      backend.rutas['POST /auth/google/vincular'] = (_) {
+        backend.rutas['GET /auth/me'] = (_) =>
+            errorBackend(503, 'Diagnóstico interno simulado');
+        return http.Response('', 204);
+      };
+      await _montar(tester, const ProfileScreen());
+      await _abrirDialogoGoogle(tester);
+      await _confirmarGoogle(tester);
+      expect(
+        find.textContaining('La vinculación fue aceptada'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Diagnóstico interno'), findsNothing);
+      expect(find.text('Estado no disponible'), findsOneWidget);
+      expect(find.text('Vincular cuenta de Google'), findsNothing);
+      expect(auth.isAuthenticated, isTrue);
+
+      // El bloqueo sigue vigente si se sale del perfil y se abre otra vez.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _montar(tester, const ProfileScreen());
+      expect(find.textContaining('Diagnóstico interno'), findsNothing);
+      expect(find.text('Vincular cuenta de Google'), findsNothing);
+      perfilGoogle(true);
+      final actualizar = find.text('Actualizar perfil');
+      await tester.ensureVisible(actualizar);
+      await tester.tap(actualizar);
+      await tester.pumpAndSettle();
+      expect(find.text('Vinculada'), findsOneWidget);
+      expect(backend.a('POST /auth/google/vincular'), hasLength(1));
+      expect(backend.a('GET /auth/me'), hasLength(4));
+    });
+
+    testWidgets('conserva el estado confirmado ante una lectura anterior', (
+      tester,
+    ) async {
+      await _montar(tester, const ProfileScreen());
+      final perfilAnterior = Completer<http.Response>();
+      backend.rutas['GET /auth/me'] = (_) => perfilAnterior.future;
+      final lecturaAnterior = auth.refrescarPerfil();
+      await tester.pump();
+      backend.rutas['POST /auth/google/vincular'] = (_) {
+        perfilGoogle(true);
+        return http.Response('', 204);
+      };
+
+      await _abrirDialogoGoogle(tester);
+      await _confirmarGoogle(tester);
+      expect(find.text('Vinculada'), findsOneWidget);
+      perfilAnterior.complete(
+        respuesta({...usuarioJson(), 'googleVinculado': false}),
+      );
+      await lecturaAnterior;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vinculada'), findsOneWidget);
+      expect(auth.usuario?.googleVinculado, isTrue);
+    });
+
+    testWidgets(
+      'cancelar el selector conserva el estado sin enviar la vinculación',
+      (tester) async {
+        simularGoogle(obtenerToken: () async => null);
+        await _montar(tester, const ProfileScreen());
+        await _abrirDialogoGoogle(tester);
+        await _confirmarGoogle(tester);
+        expect(find.text('No vinculada'), findsOneWidget);
+        expect(backend.a('POST /auth/google/vincular'), isEmpty);
+        expect(backend.a('GET /auth/me'), hasLength(1));
+        expect(auth.isAuthenticated, isTrue);
+      },
+    );
+
+    for (final (codigo, estado, mensaje) in [
+      ('CONFIRMACION_LOCAL_RECHAZADA', 403, 'Revisa tu contraseña actual'),
+      (
+        'SESION_TRADICIONAL_REQUERIDA',
+        403,
+        'correo y contraseña para vincular',
+      ),
+      ('ACCESO_GOOGLE_NO_HABILITADO', 403, 'mismo correo verificado'),
+      ('GOOGLE_VINCULO_EN_CONFLICTO', 409, 'Revisa la cuenta seleccionada'),
+      ('GOOGLE_TOKEN_EXPIRADO', 401, 'Vuelve a autenticarte con Google'),
+      ('GOOGLE_TOKEN_REVOCADO', 401, 'ya no es válida'),
+      (
+        'GOOGLE_SIGN_IN_DESHABILITADO',
+        503,
+        'acceso con Google no está disponible',
+      ),
+      (
+        'AUTENTICACION_NO_DISPONIBLE',
+        503,
+        'no está disponible en este momento',
+      ),
+      ('DEMASIADOS_INTENTOS', 429, 'Demasiados intentos'),
+    ]) {
+      testWidgets('$codigo informa el fallo y mantiene el perfil', (
+        tester,
+      ) async {
+        backend.rutas['POST /auth/google/vincular'] = (_) =>
+            errorBackend(estado, 'Diagnóstico interno simulado', code: codigo);
+        await _montar(tester, const ProfileScreen());
+        await _abrirDialogoGoogle(tester);
+        await _confirmarGoogle(tester);
+        expect(find.textContaining(mensaje), findsOneWidget);
+        expect(find.textContaining('Diagnóstico interno'), findsNothing);
+        expect(find.text('No vinculada'), findsOneWidget);
+        expect(auth.isAuthenticated, isTrue);
+        expect(backend.a('GET /auth/me'), hasLength(1));
+      });
+    }
+
+    testWidgets(
+      'desvincular con contraseña incorrecta conserva el vínculo y el JWT',
+      (tester) async {
+        perfilGoogle(true);
+        backend.rutas['POST /auth/google/desvincular'] = (_) => errorBackend(
+          403,
+          'Confirmación rechazada',
+          code: 'CONFIRMACION_LOCAL_RECHAZADA',
+        );
+        await _montar(tester, const ProfileScreen());
+        await _abrirDialogoGoogle(tester, desvincular: true);
+        expect(
+          find.textContaining('tendrás que iniciar sesión nuevamente'),
+          findsOneWidget,
+        );
+        await _confirmarGoogle(tester, desvincular: true);
+        expect(
+          find.textContaining('Revisa tu contraseña actual'),
+          findsOneWidget,
+        );
+        expect(find.text('Vinculada'), findsOneWidget);
+        expect(await TokenStorage.instance.read(), 'token-de-prueba');
+        expect(auth.isAuthenticated, isTrue);
+      },
+    );
+
+    testWidgets(
+      'desvincula, borra el JWT y muestra la confirmación en el login',
+      (tester) async {
+        final eventos = EventosFalsos()..instalar();
+        addTearDown(eventos.cerrar);
+        final gestor = SessionManager.instance..start();
+        perfilGoogle(true);
+        backend.rutas['POST /auth/google/desvincular'] = (_) =>
+            http.Response('', 204);
+        await _montar(tester, const ProfileScreen(), gestor: gestor);
+        await _abrirDialogoGoogle(tester, desvincular: true);
+        await _capturarPerfil(tester, 'dialogo-desvincular');
+        await _confirmarGoogle(tester, desvincular: true);
+
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(
+          find.text(
+            'Desvinculaste tu cuenta de Google. Inicia sesión nuevamente.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+          TipoMensaje.exito.color,
+        );
+        expect(await TokenStorage.instance.read(), isNull);
+        expect(auth.isAuthenticated, isFalse);
+        final solicitud = backend.a('POST /auth/google/desvincular').single;
+        expect(solicitud.headers['authorization'], 'Bearer token-de-prueba');
+        expect(backend.cuerpo(solicitud), {'contrasena': 'Clave de prueba'});
+      },
+    );
   });
 }

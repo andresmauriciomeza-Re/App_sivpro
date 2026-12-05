@@ -18,6 +18,11 @@ Future<void> main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  try {
+    await AuthService.inicializarFirebase();
+  } on Exception {
+    // El acceso por correo sigue disponible si Firebase no se inicializa.
+  }
   SessionManager.instance.start();
   LowStockNotificationService.instance.start();
   PendingSalesService.instance.start();
