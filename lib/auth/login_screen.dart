@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 //Mis Importaciones
@@ -24,12 +27,18 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   static const Color splashRojo = Color(0xE6C32828); // #C32828 @ 90%
   static const Color campoGris = Color(0xFFF2F2F2);
+  static const _barraEstadoLogin = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: Brightness.light,
+    statusBarIconBrightness: Brightness.dark,
+  );
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _loading = false;
+  bool _barraEstadoActiva = false;
 
   /// Correo con el que el backend respondió "cuenta no activada" (403); el
   /// botón de reenvío se muestra mientras el campo conserve ese correo.
@@ -49,7 +58,29 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final activa = ModalRoute.isCurrentOf(context) ?? true;
+    if (_barraEstadoActiva && !activa) _restaurarBarraEstado();
+    _barraEstadoActiva = activa;
+  }
+
+  void _restaurarBarraEstado() {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.microtask(() {
+        if (mounted && _barraEstadoActiva) return;
+        // Color inicial de FlutterActivity en Android anteriores a API 35.
+        SystemChrome.setSystemUIOverlayStyle(
+          const SystemUiOverlayStyle(statusBarColor: Color(0x40000000)),
+        );
+      });
+    });
+  }
+
+  @override
   void dispose() {
+    if (_barraEstadoActiva) _restaurarBarraEstado();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -151,8 +182,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return TemaSiempreClaro(
       child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SafeArea(
+        backgroundColor: AuthBackground.color,
+        body: AuthBackground(
+          statusBarStyle: _barraEstadoActiva ? _barraEstadoLogin : null,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(

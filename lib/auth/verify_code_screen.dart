@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../network/api_exception.dart';
 import '../shared/page_transitions.dart';
 import 'auth_service.dart';
+import 'aviso_auth.dart';
 import 'new_password_screen.dart';
 import '../shared/mensaje_app.dart';
 
@@ -143,8 +144,9 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      backgroundColor: AuthBackground.color,
+      body: AuthBackground(
+        hasBackHeader: true,
         child: Column(
           children: [
             Row(
