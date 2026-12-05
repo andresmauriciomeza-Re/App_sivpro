@@ -1,4 +1,5 @@
 // new_password_screen.dart
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../network/api_exception.dart';
@@ -26,6 +27,8 @@ class NewPasswordScreen extends StatefulWidget {
 class _NewPasswordScreenState extends State<NewPasswordScreen> {
   static const Color splashRojo = Color(0xE6C32828);
   static const Color campoGris = Color(0xFFF2F2F2);
+  static const _minimoCaracteres = 8;
+  static const _limiteLongitud = 72;
 
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
@@ -97,9 +100,22 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
   bool _hasNumber(String p) => contrasenaTieneNumero(p);
   bool _hasNoWhitespace(String p) => contrasenaSinEspacios(p);
 
-  InputDecoration _dec(String hint, VoidCallback toggle, bool obscure) {
+  String? _avisoLongitud(String value) {
+    if (value.length < _minimoCaracteres || _hasValidLength(value)) return null;
+    return 'Máximo $_limiteLongitud bytes UTF-8.';
+  }
+
+  InputDecoration _dec(
+    String hint,
+    VoidCallback toggle,
+    bool obscure, {
+    required String? errorText,
+  }) {
     return InputDecoration(
       hintText: hint,
+      counterText: '',
+      errorText: errorText,
+      errorMaxLines: 2,
       hintStyle: GoogleFonts.poppins(color: Colors.black38),
       filled: true,
       fillColor: campoGris,
@@ -122,25 +138,81 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
     );
   }
 
-  Widget _buildCheckItem(String label, bool passed) {
+  Widget _buildRequirements(String password) {
+    final items = <(String, bool?)>[
+      (
+        'Mínimo $_minimoCaracteres caracteres.',
+        password.length >= _minimoCaracteres,
+      ),
+      ('Una mayúscula.', _hasUpperCase(password)),
+      ('Una minúscula.', _hasLowerCase(password)),
+      ('Un número.', _hasNumber(password)),
+      ('Sin espacios.', password.isNotEmpty && _hasNoWhitespace(password)),
+      (r'Símbolos (@, #, $, !) · opcional', null),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Tu contraseña debe incluir:',
+          style: GoogleFonts.poppins(
+            color: Colors.black87,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 12.0;
+            final textScale = MediaQuery.textScalerOf(context).scale(13) / 13;
+            final twoColumns = constraints.maxWidth >= 312 * textScale;
+            final itemWidth = twoColumns
+                ? (constraints.maxWidth - gap) / 2
+                : constraints.maxWidth;
+
+            return Wrap(
+              spacing: gap,
+              children: [
+                for (final (label, passed) in items)
+                  SizedBox(
+                    width: itemWidth,
+                    child: _buildRequirementItem(label, passed),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRequirementItem(String label, bool? passed) {
+    final (icon, color, status) = switch (passed) {
+      true => (Icons.check_circle, const Color(0xFF34A853), 'Cumplido'),
+      false => (Icons.radio_button_unchecked, Colors.black26, 'Pendiente'),
+      null => (Icons.info_outline, Colors.black54, null),
+    };
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(
-            passed ? Icons.check_circle : Icons.radio_button_unchecked,
-            color: passed ? const Color(0xFF34A853) : Colors.black26,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Text(
-            label,
-            style: GoogleFonts.poppins(
-              color: passed ? Colors.black87 : Colors.black45,
-              fontSize: 13,
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20, semanticLabel: status),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: GoogleFonts.poppins(
+                  color: passed == true ? Colors.black87 : Colors.black54,
+                  fontSize: 13,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -156,26 +228,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
         hasLongForm: true,
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new,
-                    color: Colors.black87,
-                    size: 20,
-                  ),
-                ),
-                Text(
-                  'Nueva contraseña',
-                  style: GoogleFonts.montserrat(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
+            const AuthBackHeader(title: 'Nueva contraseña'),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -220,7 +273,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                               fontSize: 15,
                             ),
                           ),
-                          const SizedBox(height: 36),
+                          const SizedBox(height: 28),
 
                           Align(
                             alignment: Alignment.centerLeft,
@@ -237,12 +290,14 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                           TextField(
                             controller: _passwordController,
                             obscureText: _obscure1,
-                            maxLength: 72,
+                            maxLength: _limiteLongitud,
+                            maxLengthEnforcement: MaxLengthEnforcement.none,
                             style: GoogleFonts.poppins(color: Colors.black87),
                             decoration: _dec(
-                              'Entre 8 y 72 caracteres',
+                              'Ingresa tu nueva contraseña',
                               () => setState(() => _obscure1 = !_obscure1),
                               _obscure1,
+                              errorText: _avisoLongitud(password),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -262,45 +317,22 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                           TextField(
                             controller: _confirmController,
                             obscureText: _obscure2,
-                            maxLength: 72,
+                            maxLength: _limiteLongitud,
+                            maxLengthEnforcement: MaxLengthEnforcement.none,
+                            onChanged: (_) => setState(() {}),
                             style: GoogleFonts.poppins(color: Colors.black87),
                             decoration: _dec(
                               'Repite tu contraseña',
                               () => setState(() => _obscure2 = !_obscure2),
                               _obscure2,
+                              errorText: _avisoLongitud(
+                                _confirmController.text,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 20),
-
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildCheckItem(
-                                  'Entre 8 y 72 caracteres',
-                                  _hasValidLength(password),
-                                ),
-                                _buildCheckItem(
-                                  'Al menos una mayúscula',
-                                  _hasUpperCase(password),
-                                ),
-                                _buildCheckItem(
-                                  'Al menos una minúscula',
-                                  _hasLowerCase(password),
-                                ),
-                                _buildCheckItem(
-                                  'Al menos un número',
-                                  _hasNumber(password),
-                                ),
-                                _buildCheckItem(
-                                  'Sin espacios',
-                                  _hasNoWhitespace(password),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: 18),
+                          _buildRequirements(password),
+                          const SizedBox(height: 22),
 
                           SizedBox(
                             width: double.infinity,
@@ -334,7 +366,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                                     ),
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 32),
                         ],
                       ),
                     ),

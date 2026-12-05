@@ -46,9 +46,9 @@ class RolAsignado {
       nombre: _texto(json['nombre']),
       permisos: permisos is List
           ? permisos
-              .whereType<Map<String, dynamic>>()
-              .map(Permiso.fromJson)
-              .toList(growable: false)
+                .whereType<Map<String, dynamic>>()
+                .map(Permiso.fromJson)
+                .toList(growable: false)
           : const [],
     );
   }
@@ -66,6 +66,7 @@ class Usuario {
     required this.esSuperAdmin,
     required this.permisos,
     required this.roles,
+    this.googleVinculado,
   });
 
   final int id;
@@ -78,10 +79,12 @@ class Usuario {
   final bool esSuperAdmin;
   final List<Permiso> permisos;
   final List<RolAsignado> roles;
+  final bool? googleVinculado;
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
     final permisos = json['permisos'];
     final roles = json['roles'];
+    final googleVinculado = json['googleVinculado'];
     return Usuario(
       id: _entero(json['id']),
       nombre: _texto(json['nombre']),
@@ -91,17 +94,18 @@ class Usuario {
       telefono: json['telefono']?.toString() ?? '',
       rol: _texto(json['rol']),
       esSuperAdmin: json['esSuperAdmin'] == true,
+      googleVinculado: googleVinculado is bool ? googleVinculado : null,
       permisos: permisos is List
           ? permisos
-              .whereType<Map<String, dynamic>>()
-              .map(Permiso.fromJson)
-              .toList(growable: false)
+                .whereType<Map<String, dynamic>>()
+                .map(Permiso.fromJson)
+                .toList(growable: false)
           : const [],
       roles: roles is List
           ? roles
-              .whereType<Map<String, dynamic>>()
-              .map(RolAsignado.fromJson)
-              .toList(growable: false)
+                .whereType<Map<String, dynamic>>()
+                .map(RolAsignado.fromJson)
+                .toList(growable: false)
           : const [],
     );
   }
@@ -115,17 +119,10 @@ class Usuario {
     };
   }
 
-  bool puedeVer(
-    String modulo,
-    String nombre, {
-    String privilegio = 'Ver',
-  }) {
+  bool puedeVer(String modulo, String nombre, {String privilegio = 'Ver'}) {
     if (esSuperAdmin) return true;
     return permisos.any(
-      (p) =>
-          p.modulo == modulo &&
-          p.nombre == nombre &&
-          p.tiene(privilegio),
+      (p) => p.modulo == modulo && p.nombre == nombre && p.tiene(privilegio),
     );
   }
 }

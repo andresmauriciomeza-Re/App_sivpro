@@ -1,6 +1,6 @@
 part of '../purchases_screen.dart';
 
-/// Perfil del Administrador con los datos vigentes de la sesión.
+/// Perfil del personal con los datos vigentes de la sesión.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -84,6 +84,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _startEditing() {
+    if (AuthService.instance.cambioGoogleEnCurso) return;
     setState(() {
       _savedEmail = _emailController.text;
       _savedPhone = _phoneController.text;
@@ -179,6 +180,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           onChanged: ModoOscuroController.instance.alternar,
                         ),
                       ),
+                      TarjetaCuentaGoogle(bloqueada: _editing || _guardando),
                       const SizedBox(height: 14),
                       _actions(),
                     ],

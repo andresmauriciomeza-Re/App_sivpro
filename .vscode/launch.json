@@ -16,7 +16,8 @@
       "request": "launch",
       "program": "lib/main.dart",
       "toolArgs": [
-        "--dart-define=API_BASE_URL=http://10.0.2.2:3000/api"
+        "--dart-define=API_BASE_URL=http://10.0.2.2:3000/api",
+        "--dart-define=GOOGLE_SIGN_IN_ENABLED=true"
       ]
     },
     {
@@ -25,7 +26,8 @@
       "request": "launch",
       "program": "lib/main.dart",
       "toolArgs": [
-        "--dart-define=API_BASE_URL=http://CAMBIAR_IP_DEL_PC:3000/api"
+        "--dart-define=API_BASE_URL=http://CAMBIAR_IP_DEL_PC:3000/api",
+        "--dart-define=GOOGLE_SIGN_IN_ENABLED=true"
       ]
     }
   ]

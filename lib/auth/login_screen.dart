@@ -38,6 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _loading = false;
+  bool _cargandoGoogle = false;
   bool _barraEstadoActiva = false;
 
   /// Correo con el que el backend respondió "cuenta no activada" (403); el
@@ -127,7 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Valida las credenciales contra el backend. Si fallan muestra el mensaje
   /// del servidor y NO navega; si son correctas lleva al panel según el rol.
   Future<void> _onLogin() async {
-    if (_loading) return;
+    if (_loading || _cargandoGoogle) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _loading = true);
@@ -139,25 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _correoPendiente = null);
 
-      switch (usuario.userRole) {
-        case UserRole.admin:
-        case UserRole.empleado:
-          // Administrador y Empleado comparten el menú por permisos.
-          Navigator.of(
-            context,
-          ).pushReplacement(heroFadeRoute(adminHomeScreen()));
-          break;
-        case UserRole.cliente:
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const HomeScreen()),
-          );
-          break;
-        case null:
-          // Sin rol reconocido no se deja una sesión abierta a medias.
-          await AuthService.instance.logout();
-          if (mounted) _mostrarError('Tu cuenta no tiene un rol habilitado.');
-          break;
-      }
+      await _navegarSegunRol(usuario);
     } on ApiException catch (error) {
       if (!mounted) return;
       if (error.statusCode == 403) {
@@ -171,6 +154,84 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _navegarSegunRol(Usuario usuario) async {
+    switch (usuario.userRole) {
+      case UserRole.admin:
+      case UserRole.empleado:
+        Navigator.of(context).pushReplacement(heroFadeRoute(adminHomeScreen()));
+        break;
+      case UserRole.cliente:
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+        break;
+      case null:
+        await AuthService.instance.logout();
+        if (mounted) _mostrarError('Tu cuenta no tiene un rol habilitado.');
+        break;
+    }
+  }
+
+  Future<void> _onGoogle() async {
+    if (_loading || _cargandoGoogle) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _cargandoGoogle = true);
+    try {
+      final usuario = await AuthService.instance.loginConGoogle();
+      if (!mounted || usuario == null) return;
+      setState(() => _correoPendiente = null);
+      await _navegarSegunRol(usuario);
+    } on ApiException catch (error) {
+      if (mounted && _barraEstadoActiva) _mostrarError(error.message);
+    } catch (_) {
+      if (mounted && _barraEstadoActiva) {
+        _mostrarError(
+          'No se pudo verificar tu cuenta de Google. Inténtalo de nuevo.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cargandoGoogle = false);
+    }
+  }
+
+  Widget _botonGoogle() {
+    const tinta = Color(0xFF1F1F1F);
+    return OutlinedButton.icon(
+      onPressed: _loading || _cargandoGoogle ? null : _onGoogle,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        disabledBackgroundColor: Colors.white,
+        foregroundColor: tinta,
+        disabledForegroundColor: const Color(0xFF5E5E5E),
+        side: const BorderSide(color: Color(0xFF747775)),
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: GoogleFonts.googleSans(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      icon: _cargandoGoogle
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: tinta),
+            )
+          : Image.asset(
+              'assets/img/google_g.png',
+              width: 18,
+              height: 18,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+      label: Text(
+        _cargandoGoogle ? 'Verificando con Google…' : 'Continuar con Google',
+        textAlign: TextAlign.center,
+      ),
+    );
   }
 
   void _mostrarError(String mensaje) => mostrarAvisoAuth(context, mensaje);
@@ -322,12 +383,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                           ),
                         ),
+                        if (AuthService.admiteGoogle) ...[
+                          const SizedBox(height: 14),
+                          _botonGoogle(),
+                        ],
                         const SizedBox(height: 6),
 
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
                             onPressed: () {
+                              if (_cargandoGoogle) return;
                               Navigator.of(context).push(
                                 heroFadeRoute(const ForgotPasswordScreen()),
                               );
@@ -345,7 +411,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 14),
 
                         ElevatedButton(
-                          onPressed: _loading ? null : _onLogin,
+                          onPressed: _loading || _cargandoGoogle
+                              ? null
+                              : _onLogin,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: splashRojo,
                             foregroundColor: Colors.white,
@@ -397,6 +465,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             GestureDetector(
                               onTap: () {
+                                if (_cargandoGoogle) return;
                                 Navigator.of(
                                   context,
                                 ).push(heroFadeRoute(const RegisterScreen()));

@@ -27,7 +27,7 @@ class SessionManager with WidgetsBindingObserver {
   void start() {
     if (_iniciado) return;
     _iniciado = true;
-    AuthService.instance.onSessionExpired = _sesionExpirada;
+    AuthService.instance.onSesionTerminada = _sesionTerminada;
     AuthService.instance.addListener(_alCambiarSesion);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(TiempoReal.instance);
@@ -70,12 +70,15 @@ class SessionManager with WidgetsBindingObserver {
     _irAlLogin('Tu sesión se cerró por inactividad. Inicia sesión nuevamente.');
   }
 
-  void _sesionExpirada(String mensaje) {
+  void _sesionTerminada(String mensaje, {required bool confirmada}) {
     _timer?.cancel();
-    _irAlLogin(mensaje);
+    _irAlLogin(
+      mensaje,
+      tipo: confirmada ? TipoMensaje.exito : TipoMensaje.error,
+    );
   }
 
-  void _irAlLogin(String mensaje) {
+  void _irAlLogin(String mensaje, {TipoMensaje tipo = TipoMensaje.error}) {
     final navigator = navigatorKey.currentState;
     if (navigator == null) return;
 
@@ -87,7 +90,7 @@ class SessionManager with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       messengerKey.currentState?.mostrarMensaje(
         mensaje,
-        tipo: TipoMensaje.error,
+        tipo: tipo,
         sobreBarraPanel: false,
       );
     });

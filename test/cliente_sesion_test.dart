@@ -6,9 +6,17 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sivpro_app/admin/screens/admin_dashboard_screen.dart';
+import 'package:sivpro_app/admin/screens/purchases_screen.dart'
+    show ModulesMenuScreen;
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/auth/forgot_password_screen.dart';
 import 'package:sivpro_app/auth/login_screen.dart';
+import 'package:sivpro_app/auth/register_screen.dart';
 import 'package:sivpro_app/auth/session_manager.dart';
+import 'package:sivpro_app/auth/token_storage.dart';
+import 'package:sivpro_app/client/screens/home_screen.dart';
 import 'package:sivpro_app/client/services/cart_service.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
@@ -31,6 +39,18 @@ const _verVentas = {
 
 const _reenvioOk =
     'Si tu cuenta está pendiente, te enviamos un nuevo correo de confirmación.';
+
+const _identidadGooglePrueba = 'id-de-firebase-simulado';
+
+String _jwtDePrueba({String? origen}) {
+  final payload = base64Url
+      .encode(utf8.encode(jsonEncode({'sub': 7, 'origen': ?origen})))
+      .replaceAll('=', '');
+  return 'cabecera.$payload.firma-simulada';
+}
+
+TypeMatcher<ApiException> _errorGoogle([String? codigo]) =>
+    isA<ApiException>().having((error) => error.code, 'código', codigo);
 
 Future<void> _llenarEstadoCliente(BackendFalso backend) async {
   CartService.instance.addItem(
@@ -462,5 +482,369 @@ void main() {
         _esperarEstadoClienteVacio();
       });
     }
+  });
+
+  group('inicio de sesión y vinculación con Google', () {
+    late AuthService auth;
+    final jwtGoogle = _jwtDePrueba(origen: 'google');
+    late EventosFalsos eventos;
+
+    void simularIdentidad({
+      Future<void> Function()? inicializar,
+      Future<String?> Function()? obtenerToken,
+      bool habilitado = true,
+    }) {
+      auth.configurarGoogleParaPruebas(
+        habilitado: habilitado,
+        inicializar: inicializar ?? () async {},
+        obtenerToken: obtenerToken ?? () async => _identidadGooglePrueba,
+      );
+    }
+
+    void responderCanje({String? token, Map<String, dynamic>? usuario}) {
+      backend.rutas['POST /auth/google'] = (_) => respuesta({
+        'token': token ?? jwtGoogle,
+        'usuario': usuario ?? usuarioJson(),
+      });
+    }
+
+    setUp(() {
+      auth = AuthService.instance;
+      eventos = EventosFalsos()..instalar();
+      simularIdentidad();
+      responderCanje();
+      backend.rutas['GET /auth/me'] = (_) => respuesta(usuarioJson());
+    });
+
+    tearDown(() async {
+      auth.configurarGoogleParaPruebas();
+      await auth.logout();
+      await eventos.cerrar();
+    });
+
+    test(
+      'valida el perfil con el JWT nuevo antes de publicar la sesión',
+      () async {
+        backend.rutas['GET /auth/me'] = (_) async {
+          expect(auth.isAuthenticated, isFalse);
+          expect(await TokenStorage.instance.read(), isNull);
+          return respuesta(
+            usuarioJson(rol: 'Empleado', permisos: [_verVentas]),
+          );
+        };
+
+        final perfil = await auth.loginConGoogle();
+
+        final canje = backend.a('POST /auth/google').single;
+        expect(
+          canje.headers['authorization'],
+          'Bearer $_identidadGooglePrueba',
+        );
+        expect(canje.headers['accept'], 'application/json');
+        expect(canje.headers['content-type'], isNull);
+        expect(canje.body, isEmpty);
+        final consulta = backend.a('GET /auth/me').single;
+        expect(consulta.headers['authorization'], 'Bearer $jwtGoogle');
+        expect(consulta.body, isEmpty);
+        expect(perfil?.userRole, UserRole.empleado);
+        expect(auth.puedeVer('Ventas', 'Ventas'), isTrue);
+        expect(await TokenStorage.instance.read(), jwtGoogle);
+      },
+    );
+
+    test('restaura el JWT guardado y reconoce el origen Google', () async {
+      await auth.loginConGoogle();
+      final tokenGuardado = await TokenStorage.instance.read();
+      await auth.logout();
+      await TokenStorage.instance.write(tokenGuardado!);
+
+      expect(await auth.restoreSession(), isTrue);
+      expect(auth.rol, UserRole.cliente);
+      expect(
+        backend.a('GET /auth/me').last.headers['authorization'],
+        'Bearer $jwtGoogle',
+      );
+      await expectLater(
+        auth.vincularGoogle('Clave de prueba'),
+        throwsA(_errorGoogle('SESION_TRADICIONAL_REQUERIDA')),
+      );
+      expect(backend.a('POST /auth/google/vincular'), isEmpty);
+    });
+
+    test('rechaza el JWT vacío y omite la consulta del perfil', () async {
+      responderCanje(token: '   ');
+
+      await expectLater(auth.loginConGoogle(), throwsA(_errorGoogle()));
+      expect(backend.a('GET /auth/me'), isEmpty);
+      expect(auth.isAuthenticated, isFalse);
+      expect(await TokenStorage.instance.read(), isNull);
+    });
+
+    test('un JWT nuevo inválido no sustituye una sesión vigente', () async {
+      backend.loginComo('Cliente');
+      await auth.login('cliente@correo.com', 'Clave de prueba');
+      backend.rutas['GET /auth/me'] = (_) =>
+          errorBackend(401, 'JWT inválido', code: 'TOKEN_INVALIDO');
+
+      await expectLater(
+        auth.loginConGoogle(),
+        throwsA(_errorGoogle('TOKEN_INVALIDO')),
+      );
+      expect(auth.isAuthenticated, isTrue);
+      expect(await TokenStorage.instance.read(), 'token-de-prueba');
+    });
+
+    for (final (caso, perfil) in <(String, Object)>[
+      ('estructura inesperada', <Object>[]),
+      ('campos de identidad ausentes', <String, dynamic>{'rol': 'Cliente'}),
+      ('usuario distinto', {...usuarioJson(), 'id': 8}),
+      ('rol no reconocido', usuarioJson(rol: 'Invitado')),
+    ]) {
+      test('rechaza el perfil con $caso', () async {
+        backend.rutas['GET /auth/me'] = (_) => respuesta(perfil);
+
+        await expectLater(auth.loginConGoogle(), throwsA(_errorGoogle()));
+        expect(auth.isAuthenticated, isFalse);
+        expect(await TokenStorage.instance.read(), isNull);
+      });
+    }
+
+    for (final (caso, estado, codigo) in [
+      ('cuenta sin vincular', 403, 'ACCESO_GOOGLE_NO_HABILITADO'),
+      ('cuenta inactiva', 403, 'ACCESO_GOOGLE_NO_HABILITADO'),
+      ('Google deshabilitado', 503, 'GOOGLE_SIGN_IN_DESHABILITADO'),
+      ('Firebase no disponible', 503, 'FIREBASE_NO_DISPONIBLE'),
+      ('autenticación no disponible', 503, 'AUTENTICACION_NO_DISPONIBLE'),
+      ('demasiados intentos', 429, 'DEMASIADOS_INTENTOS'),
+    ]) {
+      test('canje rechazado por $caso', () async {
+        backend.rutas['POST /auth/google'] = (_) =>
+            errorBackend(estado, 'Diagnóstico de prueba', code: codigo);
+
+        await expectLater(
+          auth.loginConGoogle(),
+          throwsA(
+            _errorGoogle(codigo).having(
+              (error) => error.message,
+              'mensaje',
+              isNot(contains('Diagnóstico de prueba')),
+            ),
+          ),
+        );
+        expect(backend.a('GET /auth/me'), isEmpty);
+        expect(await TokenStorage.instance.read(), isNull);
+      });
+    }
+
+    for (final codigo in [
+      'GOOGLE_TOKEN_INVALIDO',
+      'GOOGLE_TOKEN_EXPIRADO',
+      'GOOGLE_TOKEN_REVOCADO',
+    ]) {
+      test(
+        'un 401 de Firebase conserva una sesión vigente ($codigo)',
+        () async {
+          backend.loginComo('Cliente');
+          await auth.login('cliente@correo.com', 'Clave de prueba');
+          backend.rutas['POST /auth/google'] = (_) =>
+              errorBackend(401, 'Credencial rechazada', code: codigo);
+
+          await expectLater(
+            auth.loginConGoogle(),
+            throwsA(_errorGoogle(codigo)),
+          );
+          expect(auth.isAuthenticated, isTrue);
+          expect(await TokenStorage.instance.read(), 'token-de-prueba');
+        },
+      );
+    }
+
+    test('respeta la cancelación de la selección sin enviar HTTP', () async {
+      simularIdentidad(
+        obtenerToken: () async => throw const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+        ),
+      );
+
+      expect(await auth.loginConGoogle(), isNull);
+      expect(backend.peticiones, isEmpty);
+      expect(auth.isAuthenticated, isFalse);
+    });
+
+    test('la configuración deshabilitada evita iniciar el selector', () async {
+      simularIdentidad(
+        habilitado: false,
+        inicializar: () async => fail('El SDK no debe inicializarse'),
+      );
+
+      await expectLater(
+        auth.loginConGoogle(),
+        throwsA(_errorGoogle('GOOGLE_SIGN_IN_DESHABILITADO')),
+      );
+      expect(backend.peticiones, isEmpty);
+    });
+
+    test('puede reinicializar Google después de un intento fallido', () async {
+      var inicializaciones = 0;
+      simularIdentidad(
+        inicializar: () async {
+          if (++inicializaciones == 1) {
+            throw const GoogleSignInException(
+              code: GoogleSignInExceptionCode.clientConfigurationError,
+            );
+          }
+        },
+      );
+
+      await expectLater(auth.loginConGoogle(), throwsA(_errorGoogle()));
+      expect(backend.peticiones, isEmpty);
+      expect((await auth.loginConGoogle())?.userRole, UserRole.cliente);
+      expect(inicializaciones, 2);
+    });
+
+    test(
+      'un corte de red al validar el perfil deja la sesión sin consolidar',
+      () async {
+        backend.rutas['GET /auth/me'] = (_) =>
+            throw http.ClientException('Corte de red simulado');
+
+        await expectLater(auth.loginConGoogle(), throwsA(_errorGoogle()));
+        expect(auth.isAuthenticated, isFalse);
+        expect(await TokenStorage.instance.read(), isNull);
+      },
+    );
+
+    test('vincula con el JWT tradicional y confirma con HTTP 204', () async {
+      final token = _jwtDePrueba();
+      await TokenStorage.instance.write(token);
+      expect(await auth.restoreSession(), isTrue);
+      backend.rutas['POST /auth/google/vincular'] = (_) =>
+          http.Response('', 204);
+
+      expect(await auth.vincularGoogle('Clave de prueba'), isTrue);
+      final solicitud = backend.a('POST /auth/google/vincular').single;
+      expect(solicitud.headers['authorization'], 'Bearer $token');
+      expect(solicitud.headers['content-type'], startsWith('application/json'));
+      expect(backend.cuerpo(solicitud), {
+        'contrasena': 'Clave de prueba',
+        'firebaseIdToken': _identidadGooglePrueba,
+      });
+      expect(backend.a('POST /auth/google'), isEmpty);
+      expect(auth.isAuthenticated, isTrue);
+      expect(await TokenStorage.instance.read(), token);
+    });
+
+    test(
+      'conserva o invalida la sesión según el código del 401 al vincular',
+      () async {
+        backend.loginComo('Cliente');
+        await auth.login('cliente@correo.com', 'Clave de prueba');
+        backend.rutas['POST /auth/google/vincular'] = (_) => errorBackend(
+          401,
+          'Credencial vencida',
+          code: 'GOOGLE_TOKEN_EXPIRADO',
+        );
+
+        await expectLater(
+          auth.vincularGoogle('Clave de prueba'),
+          throwsA(_errorGoogle('GOOGLE_TOKEN_EXPIRADO')),
+        );
+        expect(auth.isAuthenticated, isTrue);
+        expect(await TokenStorage.instance.read(), 'token-de-prueba');
+
+        backend.rutas['POST /auth/google/vincular'] = (_) =>
+            errorBackend(401, 'Sesión invalidada', code: 'SESION_INVALIDADA');
+
+        await expectLater(
+          auth.vincularGoogle('Clave de prueba'),
+          throwsA(_errorGoogle('SESION_INVALIDADA')),
+        );
+        expect(auth.isAuthenticated, isFalse);
+        expect(await TokenStorage.instance.read(), isNull);
+      },
+    );
+
+    for (final (rol, permisos, pantalla) in [
+      (
+        'Administrador',
+        [
+          {
+            'modulo': 'Dashboard',
+            'nombre': 'Dashboard',
+            'privilegios': ['Ver'],
+          },
+        ],
+        AdminDashboardScreen,
+      ),
+      ('Empleado', [_verVentas], ModulesMenuScreen),
+      ('Cliente', <Map<String, dynamic>>[], HomeScreen),
+    ]) {
+      testWidgets('el botón navega según el perfil de $rol', (tester) async {
+        backend.rutas['GET /auth/me'] = (_) =>
+            respuesta(usuarioJson(rol: rol, permisos: permisos));
+        await _montarLogin(tester);
+
+        await tester.tap(find.text('Continuar con Google'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump(const Duration(milliseconds: 700));
+
+        expect(find.byType(pantalla), findsOneWidget);
+        expect(find.byType(LoginScreen), findsNothing);
+        await auth.logout();
+        await tester.pump();
+      });
+    }
+
+    testWidgets(
+      'mantiene el login activo mientras Google verifica la identidad',
+      (tester) async {
+        final seleccion = Completer<String?>();
+        simularIdentidad(obtenerToken: () => seleccion.future);
+        await _montarLogin(tester);
+
+        await tester.tap(find.text('Continuar con Google'));
+        await tester.pump();
+        expect(find.text('Verificando con Google…'), findsOneWidget);
+        await tester.tap(find.text('¿Olvidaste tu contraseña?'));
+        await tester.tap(find.text('Regístrate aquí'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(ForgotPasswordScreen), findsNothing);
+        expect(find.byType(RegisterScreen), findsNothing);
+        expect(find.byType(LoginScreen), findsOneWidget);
+
+        seleccion.complete(null);
+        await tester.pumpAndSettle();
+        expect(find.text('Continuar con Google'), findsOneWidget);
+        expect(backend.peticiones, isEmpty);
+      },
+    );
+
+    testWidgets('desvincular con 204 borra el JWT y vuelve al login', (
+      tester,
+    ) async {
+      final gestor = SessionManager.instance..start();
+      await auth.loginConGoogle();
+      backend.rutas['POST /auth/google/desvincular'] = (_) =>
+          http.Response('', 204);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: gestor.navigatorKey,
+          scaffoldMessengerKey: gestor.messengerKey,
+          home: const Scaffold(body: Text('Sesión activa')),
+        ),
+      );
+
+      await auth.desvincularGoogle('Clave de prueba');
+      await tester.pumpAndSettle();
+
+      final solicitud = backend.a('POST /auth/google/desvincular').single;
+      expect(solicitud.headers['authorization'], 'Bearer $jwtGoogle');
+      expect(solicitud.headers['content-type'], startsWith('application/json'));
+      expect(backend.cuerpo(solicitud), {'contrasena': 'Clave de prueba'});
+      expect(auth.isAuthenticated, isFalse);
+      expect(await TokenStorage.instance.read(), isNull);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
   });
 }
