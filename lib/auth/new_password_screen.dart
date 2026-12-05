@@ -5,6 +5,7 @@ import '../network/api_exception.dart';
 import '../shared/page_transitions.dart';
 import '../shared/validators.dart';
 import 'auth_service.dart';
+import 'aviso_auth.dart';
 import 'password_updated_screen.dart';
 import '../shared/mensaje_app.dart';
 
@@ -149,8 +150,10 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
     final password = _passwordController.text;
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      backgroundColor: AuthBackground.color,
+      body: AuthBackground(
+        hasBackHeader: true,
+        hasLongForm: true,
         child: Column(
           children: [
             Row(

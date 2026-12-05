@@ -5,6 +5,7 @@ import '../network/api_exception.dart';
 import '../shared/page_transitions.dart';
 import '../shared/validators.dart';
 import 'auth_service.dart';
+import 'aviso_auth.dart';
 import 'verify_code_screen.dart';
 import '../shared/mensaje_app.dart';
 
@@ -67,30 +68,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+      backgroundColor: AuthBackground.color,
+      body: AuthBackground(
+        hasBackHeader: true,
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new,
-                    color: Colors.black87,
-                    size: 20,
-                  ),
-                ),
-                Text(
-                  'Recuperar contraseña',
-                  style: GoogleFonts.montserrat(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
+            const AuthBackHeader(title: 'Recuperar contraseña'),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -100,125 +83,127 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       constraints: BoxConstraints(
                         minHeight: constraints.maxHeight,
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              color: splashRojo.withValues(alpha: 0.12),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.lock_outline,
-                              color: splashRojo,
-                              size: 40,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            '¿Olvidaste tu contraseña?',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.montserrat(
-                              color: Colors.black87,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No te preocupes, ingresa tu correo y te enviaremos un código de verificación.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
-                              color: Colors.black54,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 40),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Correo electrónico',
-                              style: GoogleFonts.poppins(
-                                color: Colors.black87,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
+                      child: Align(
+                        alignment: const Alignment(0, -0.18),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 80,
+                              height: 80,
+                              decoration: BoxDecoration(
+                                color: splashRojo.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            style: GoogleFonts.poppins(color: Colors.black87),
-                            decoration: InputDecoration(
-                              hintText: 'Ingresa tu correo',
-                              hintStyle: GoogleFonts.poppins(
-                                color: Colors.black38,
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.email_outlined,
+                              child: Icon(
+                                Icons.lock_outline,
                                 color: splashRojo,
+                                size: 40,
                               ),
-                              filled: true,
-                              fillColor: campoGris,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 16,
-                                horizontal: 14,
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              '¿Olvidaste tu contraseña?',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.montserrat(
+                                color: Colors.black87,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w400,
                               ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No te preocupes, ingresa tu correo y te enviaremos un código de verificación.',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                color: Colors.black54,
+                                fontSize: 15,
                               ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(
+                            ),
+                            const SizedBox(height: 40),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Correo electrónico',
+                                style: GoogleFonts.poppins(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              style: GoogleFonts.poppins(color: Colors.black87),
+                              decoration: InputDecoration(
+                                hintText: 'Ingresa tu correo',
+                                hintStyle: GoogleFonts.poppins(
+                                  color: Colors.black38,
+                                ),
+                                prefixIcon: const Icon(
+                                  Icons.email_outlined,
                                   color: splashRojo,
-                                  width: 1.4,
                                 ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed: _loading ? null : _onEnviarCodigo,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: splashRojo,
-                                foregroundColor: Colors.white,
-                                disabledBackgroundColor: splashRojo.withValues(
-                                  alpha: 0.6,
+                                filled: true,
+                                fillColor: campoGris,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                  horizontal: 14,
                                 ),
-                                disabledForegroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 18,
-                                ),
-                                shape: RoundedRectangleBorder(
+                                enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(14),
+                                  borderSide: BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  borderSide: const BorderSide(
+                                    color: splashRojo,
+                                    width: 1.4,
+                                  ),
                                 ),
                               ),
-                              child: _loading
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2.4,
-                                      ),
-                                    )
-                                  : Text(
-                                      'Enviar código',
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 16,
-                                      ),
-                                    ),
                             ),
-                          ),
-                          const SizedBox(height: 24),
-                        ],
+                            const SizedBox(height: 28),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: _loading ? null : _onEnviarCodigo,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: splashRojo,
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: splashRojo
+                                      .withValues(alpha: 0.6),
+                                  disabledForegroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 18,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: _loading
+                                    ? const SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          color: Colors.white,
+                                          strokeWidth: 2.4,
+                                        ),
+                                      )
+                                    : Text(
+                                        'Enviar código',
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                        ),
                       ),
                     ),
                   );
