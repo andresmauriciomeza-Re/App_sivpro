@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kReleaseMode, visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -28,13 +29,22 @@ class ApiClient {
   set clienteHttp(http.Client cliente) => _client = cliente;
 
   TokenProvider? tokenProvider;
+  int Function()? revisionProvider;
+  int? get revisionSesion => revisionProvider?.call();
+
+  void comprobarSesion(int? revision) {
+    if (revision != revisionSesion) throw ApiException.sesionCambiada;
+  }
+
   SessionExpiredHandler? onSessionExpired;
+  void Function()? onAccessDenied;
 
   /// Abre un GET SSE con el cliente dedicado que controla la conexión.
   Future<http.StreamedResponse> getEnFlujo(String path, http.Client cliente) {
-    final headers = <String, String>{'Accept': 'text/event-stream'};
+    final uri = _rutaApi(path);
+    final headers = _cabeceras(uri, 'text/event-stream');
     _agregarToken(headers, true);
-    final request = http.Request('GET', Uri.parse('${ApiConfig.baseUrl}$path'))
+    final request = http.Request('GET', uri)
       ..followRedirects = false
       ..headers.addAll(headers);
     return cliente.send(request);
@@ -49,6 +59,7 @@ class ApiClient {
     Object? body,
     bool auth = true,
     bool soloCodigosDeSesion = false,
+    bool exigir204Vacio = false,
   }) {
     return _send(
       'POST',
@@ -56,6 +67,7 @@ class ApiClient {
       body: body,
       auth: auth,
       soloCodigosDeSesion: soloCodigosDeSesion,
+      exigir204Vacio: exigir204Vacio,
     );
   }
 
@@ -83,9 +95,12 @@ class ApiClient {
     bool auth = true,
     String? bearerExplicito,
     bool soloCodigosDeSesion = false,
+    bool exigir204Vacio = false,
   }) async {
-    final uri = Uri.parse('${ApiConfig.baseUrl}$path');
-    final headers = <String, String>{'Accept': 'application/json'};
+    final protegerSesion = auth || bearerExplicito != null;
+    final revision = revisionSesion;
+    final uri = _rutaApi(path);
+    final headers = _cabeceras(uri, 'application/json');
     if (body != null) {
       headers['Content-Type'] = 'application/json';
     }
@@ -95,7 +110,7 @@ class ApiClient {
       headers['Authorization'] = 'Bearer $bearerExplicito';
     }
     final request = http.Request(method, uri)
-      ..followRedirects = bearerExplicito == null && !soloCodigosDeSesion
+      ..followRedirects = false
       ..headers.addAll(headers);
     if (body != null) {
       request.body = jsonEncode(body);
@@ -105,7 +120,10 @@ class ApiClient {
       path,
       tokenSesion,
       ApiConfig.timeout,
+      protegerSesion: protegerSesion,
+      revision: revision,
       soloCodigosDeSesion: soloCodigosDeSesion,
+      exigir204Vacio: exigir204Vacio,
     );
   }
 
@@ -120,12 +138,11 @@ class ApiClient {
     required String nombreArchivo,
     required String tipoContenido,
   }) {
-    final uri = Uri.parse('${ApiConfig.baseUrl}$path');
+    final revision = revisionSesion;
+    final uri = _rutaApi(path);
     final limite = 'sivpro-${DateTime.now().microsecondsSinceEpoch}';
-    final headers = <String, String>{
-      'Accept': 'application/json',
-      'Content-Type': 'multipart/form-data; boundary=$limite',
-    };
+    final headers = _cabeceras(uri, 'application/json')
+      ..['Content-Type'] = 'multipart/form-data; boundary=$limite';
     final tokenSesion = _agregarToken(headers, true);
     // Nombre seguro para la cabecera (sin comillas ni caracteres raros).
     final nombre = nombreArchivo.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
@@ -147,10 +164,50 @@ class ApiClient {
       ..add(bytes)
       ..add(utf8.encode('\r\n--$limite--\r\n'));
     final request = http.Request('POST', uri)
+      ..followRedirects = false
       ..headers.addAll(headers)
       ..bodyBytes = cuerpo.takeBytes();
-    return _enviar(request, path, tokenSesion, tiempoSubida);
+    return _enviar(
+      request,
+      path,
+      tokenSesion,
+      tiempoSubida,
+      protegerSesion: true,
+      revision: revision,
+    );
   }
+
+  Uri _rutaApi(String path) {
+    final base = Uri.tryParse(ApiConfig.baseUrl);
+    final uri = Uri.tryParse('${ApiConfig.baseUrl}$path');
+    if (base == null ||
+        uri == null ||
+        !base.hasAuthority ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        (base.scheme != 'http' && base.scheme != 'https') ||
+        base.path != '/api' ||
+        base.hasQuery ||
+        base.hasFragment ||
+        (kReleaseMode && ApiConfig.baseUrl != ApiConfig.produccion) ||
+        !path.startsWith('/') ||
+        path.startsWith('//') ||
+        uri.origin != base.origin ||
+        !uri.path.startsWith('/api/') ||
+        uri.hasFragment) {
+      throw const ApiException('El destino de la API no está autorizado.');
+    }
+    return uri;
+  }
+
+  Map<String, String> _cabeceras(Uri uri, String accept) => {
+    'Accept': accept,
+    if (kDebugMode &&
+        ApiConfig.encabezadoPiloto.isNotEmpty &&
+        uri.port == 3001 &&
+        (uri.host == '127.0.0.1' || uri.host == '10.0.2.2'))
+      'X-SIVPRO-Piloto': ApiConfig.encabezadoPiloto,
+  };
 
   /// Las subidas pesan más (hasta 5 MB): esperan más que el resto.
   static const Duration tiempoSubida = Duration(seconds: 60);
@@ -168,7 +225,10 @@ class ApiClient {
     String path,
     String? tokenSesion,
     Duration tiempo, {
+    required bool protegerSesion,
+    required int? revision,
     bool soloCodigosDeSesion = false,
+    bool exigir204Vacio = false,
   }) async {
     http.Response response;
     try {
@@ -189,10 +249,19 @@ class ApiClient {
       throw const ApiException(
         'No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.',
       );
+    } finally {
+      if (protegerSesion) comprobarSesion(revision);
     }
 
     final data = _decode(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (exigir204Vacio &&
+          (response.statusCode != 204 || response.bodyBytes.isNotEmpty)) {
+        throw ApiException(
+          'El servidor no confirmó la operación.',
+          statusCode: response.statusCode,
+        );
+      }
       return data;
     }
 
@@ -205,6 +274,11 @@ class ApiClient {
         error.isSessionExpired &&
         (!soloCodigosDeSesion || error.hasSessionCode)) {
       await onSessionExpired?.call(error);
+    }
+    if (tokenSesion != null &&
+        !path.startsWith('/auth/') &&
+        error.statusCode == 403) {
+      onAccessDenied?.call();
     }
     throw error;
   }
@@ -250,6 +324,17 @@ class ApiClient {
 
   /// Textos de respaldo por ruta, solo cuando el backend no manda mensaje.
   static const Map<String, Map<int, String>> _respaldoPorRuta = {
+    '/auth/sesiones/revocar': {
+      400: 'Revisa la contraseña actual.',
+      403: 'No se pudo confirmar tu cuenta. Revisa tu contraseña actual.',
+      429: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+    },
+    '/uploads': {
+      400: 'No se pudo enviar el archivo. Vuelve a seleccionarlo.',
+      413: 'El archivo supera el máximo de 5 MB.',
+      415: 'El formato o el contenido del archivo no es válido.',
+      502: 'No se pudo guardar el archivo. Inténtalo de nuevo.',
+    },
     '/auth/recuperar/solicitar': {
       429: 'Espera un momento antes de pedir otro código.',
     },
@@ -289,6 +374,7 @@ class ApiClient {
       404 => 'No se encontró la información solicitada.',
       409 => 'La operación entra en conflicto con los datos actuales.',
       429 => 'Demasiadas solicitudes. Inténtalo de nuevo más tarde.',
+      503 => 'El servicio no está disponible. Inténtalo de nuevo más tarde.',
       >= 500 => 'Ocurrió un error en el servidor. Inténtalo de nuevo.',
       _ => 'No se pudo completar la solicitud.',
     };

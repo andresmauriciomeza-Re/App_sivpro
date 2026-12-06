@@ -2,6 +2,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
+import '../config/api_config.dart';
 import '../network/api_exception.dart';
 import '../theme/app_colors.dart';
 import '../theme/paleta_app.dart';
@@ -84,17 +85,25 @@ class _TarjetaCuentaGoogleState extends State<TarjetaCuentaGoogle> {
 
   Future<void> _gestionarVinculo({required bool desvincular}) async {
     if (!_puedeActuar || _auth.googleVinculado != desvincular) return;
-    final id = _auth.usuario!.id;
+    final revision = _auth.revisionSesion;
     _pidiendoContrasena = true;
     try {
       final contrasena = await showDialog<String>(
         context: context,
-        builder: (_) => _DialogoContrasenaGoogle(desvincular: desvincular),
+        builder: (_) => _DialogoContrasena(
+          titulo: desvincular
+              ? 'Desvincular cuenta de Google'
+              : 'Vincular cuenta de Google',
+          mensaje: desvincular
+              ? 'Dejarás de poder iniciar sesión con Google y tendrás que iniciar sesión nuevamente.'
+              : 'Confirma tu contraseña actual antes de elegir tu cuenta de Google.',
+          accion: desvincular ? 'Desvincular' : 'Vincular',
+        ),
       );
       if (!mounted ||
           contrasena == null ||
           !_auth.isAuthenticated ||
-          _auth.usuario?.id != id ||
+          _auth.revisionSesion != revision ||
           _auth.googleVinculado != desvincular) {
         return;
       }
@@ -258,17 +267,82 @@ class _TarjetaCuentaGoogleState extends State<TarjetaCuentaGoogle> {
   );
 }
 
-class _DialogoContrasenaGoogle extends StatefulWidget {
-  const _DialogoContrasenaGoogle({required this.desvincular});
+class BotonRevocarSesiones extends StatefulWidget {
+  const BotonRevocarSesiones({
+    super.key,
+    required this.bloqueado,
+    this.sobreBarraPanel = true,
+  });
 
-  final bool desvincular;
+  final bool bloqueado;
+  final bool sobreBarraPanel;
 
   @override
-  State<_DialogoContrasenaGoogle> createState() =>
-      _DialogoContrasenaGoogleState();
+  State<BotonRevocarSesiones> createState() => _BotonRevocarSesionesState();
 }
 
-class _DialogoContrasenaGoogleState extends State<_DialogoContrasenaGoogle> {
+class _BotonRevocarSesionesState extends State<BotonRevocarSesiones> {
+  bool _ocupado = false;
+
+  Future<void> _confirmar() async {
+    final auth = AuthService.instance;
+    final revision = auth.revisionSesion;
+    setState(() => _ocupado = true);
+    try {
+      final contrasena = await showDialog<String>(
+        context: context,
+        builder: (_) => const _DialogoContrasena(
+          titulo: 'Cerrar todas las sesiones',
+          mensaje: 'Esta acción cierra tu sesión en todos los dispositivos.',
+          accion: 'Cerrar todas',
+        ),
+      );
+      if (!mounted || contrasena == null || auth.revisionSesion != revision) {
+        return;
+      }
+      await auth.revocarSesiones(contrasena);
+    } on ApiException catch (error) {
+      if (mounted && auth.revisionSesion == revision) {
+        ScaffoldMessenger.of(context).mostrarMensaje(
+          error.message,
+          tipo: TipoMensaje.error,
+          sobreBarraPanel: widget.sobreBarraPanel,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!ApiConfig.revocacionHabilitada ||
+        !AuthService.instance.isAuthenticated) {
+      return const SizedBox.shrink();
+    }
+    return TextButton(
+      onPressed: widget.bloqueado || _ocupado ? null : _confirmar,
+      child: const Text('Cerrar todas las sesiones'),
+    );
+  }
+}
+
+class _DialogoContrasena extends StatefulWidget {
+  const _DialogoContrasena({
+    required this.titulo,
+    required this.mensaje,
+    required this.accion,
+  });
+
+  final String titulo;
+  final String mensaje;
+  final String accion;
+
+  @override
+  State<_DialogoContrasena> createState() => _DialogoContrasenaState();
+}
+
+class _DialogoContrasenaState extends State<_DialogoContrasena> {
   final _formulario = GlobalKey<FormState>();
   final _contrasena = TextEditingController();
   bool _oculta = true;
@@ -299,11 +373,7 @@ class _DialogoContrasenaGoogleState extends State<_DialogoContrasenaGoogle> {
     ),
     child: AlertDialog(
       backgroundColor: context.pal.tarjeta(Colors.white),
-      title: Text(
-        widget.desvincular
-            ? 'Desvincular cuenta de Google'
-            : 'Vincular cuenta de Google',
-      ),
+      title: Text(widget.titulo),
       scrollable: true,
       content: Form(
         key: _formulario,
@@ -311,11 +381,7 @@ class _DialogoContrasenaGoogleState extends State<_DialogoContrasenaGoogle> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              widget.desvincular
-                  ? 'Dejarás de poder iniciar sesión con Google y tendrás que iniciar sesión nuevamente.'
-                  : 'Confirma tu contraseña actual antes de elegir tu cuenta de Google.',
-            ),
+            Text(widget.mensaje),
             const SizedBox(height: 12),
             TextFormField(
               controller: _contrasena,
@@ -349,10 +415,7 @@ class _DialogoContrasenaGoogleState extends State<_DialogoContrasenaGoogle> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _confirmar,
-          child: Text(widget.desvincular ? 'Desvincular' : 'Vincular'),
-        ),
+        FilledButton(onPressed: _confirmar, child: Text(widget.accion)),
       ],
     ),
   );

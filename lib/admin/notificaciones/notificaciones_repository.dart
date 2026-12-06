@@ -116,6 +116,9 @@ class NotificacionesLocal extends NotificacionesRepository {
   bool _resumenEnBarra = false;
 
   bool _iniciado = false;
+  int _revision = 0;
+  bool _ventasDenegadas = false;
+  bool _insumosDenegados = false;
 
   @override
   ValueListenable<int> get conteoNoLeidas => _conteo;
@@ -141,15 +144,22 @@ class NotificacionesLocal extends NotificacionesRepository {
       if (_usuario != null) limpiar();
       return;
     }
-    if (id == _usuario) return;
+    if (id == _usuario) {
+      if (!Permisos.ventas) invalidarVentas();
+      if (!Permisos.comprasInsumos) invalidarInsumos();
+      return;
+    }
     _usuario = id;
-    _cargando = _cargar(id);
+    _cargando = _cargar(id, _revision);
   }
 
   /// Al cerrar sesión (o iniciar otra): se vacía la memoria y se quita de la
   /// barra del teléfono. Lo guardado de cada usuario se queda en su clave.
   void limpiar() {
-    unawaited(_quitarDeBarra((_) => true));
+    _revision++;
+    _ventasDenegadas = false;
+    _insumosDenegados = false;
+    unawaited(_vaciarBarra());
     _resumenEnBarra = false;
     _ventasConsultadas = false;
     _insumosConsultados = false;
@@ -163,13 +173,52 @@ class NotificacionesLocal extends NotificacionesRepository {
     notifyListeners();
   }
 
+  void invalidarVentas() {
+    if (_usuario == null || _ventasDenegadas) return;
+    _ventasDenegadas = true;
+    _ventasVistas = null;
+    _ventasConsultadas = false;
+    _resumenEnBarra = false;
+    _retirar(DestinoNotificacion.ventas);
+    unawaited(
+      _quitarDeBarra(
+        (ids) =>
+            ids.any((id) => id.startsWith('venta:') || id == 'resumen:ventas'),
+        ademas: const [IdsBarra.resumenVentas],
+      ),
+    );
+  }
+
+  void invalidarInsumos() {
+    if (_usuario == null || _insumosDenegados) return;
+    _insumosDenegados = true;
+    _estadosInsumos = null;
+    _insumosConsultados = false;
+    _retirar(DestinoNotificacion.insumos);
+    unawaited(
+      _quitarDeBarra(
+        (ids) => ids.any(
+          (id) => id.startsWith('insumo:') || id == 'resumen:insumos',
+        ),
+        ademas: const [IdsBarra.insumos],
+      ),
+    );
+  }
+
+  void _retirar(DestinoNotificacion destino) {
+    _lista = _lista.where((aviso) => aviso.destino != destino).toList();
+    _ultimaNovedadCampana = null;
+    _publicar();
+    unawaited(_guardar());
+  }
+
   String _claveLista(int id) => 'notificaciones_panel_$id';
   String _claveBase(int id) => 'notificaciones_panel_base_$id';
 
-  Future<void> _cargar(int id) async {
+  Future<void> _cargar(int id, int revision) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (_usuario != id) return;
+      if (revision != _revision) return;
       final lista = jsonDecode(prefs.getString(_claveLista(id)) ?? '[]');
       final base = jsonDecode(prefs.getString(_claveBase(id)) ?? '{}');
       _lista = [
@@ -197,19 +246,30 @@ class NotificacionesLocal extends NotificacionesRepository {
     } catch (_) {
       // Sin almacenamiento legible: se empieza de cero (con línea base).
     }
-    if (_usuario != id) return;
+    if (revision != _revision) return;
+    if (!Permisos.ventas || _ventasDenegadas) {
+      _ventasDenegadas = false;
+      invalidarVentas();
+    }
+    if (!Permisos.comprasInsumos || _insumosDenegados) {
+      _insumosDenegados = false;
+      invalidarInsumos();
+    }
     _publicar();
   }
 
   Future<void> _guardar() async {
     final id = _usuario;
     if (id == null) return;
+    final revision = _revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != _revision) return;
       await prefs.setString(
         _claveLista(id),
         jsonEncode([for (final n in _lista) n.toJson()]),
       );
+      if (revision != _revision) return;
       await prefs.setString(
         _claveBase(id),
         jsonEncode({
@@ -261,11 +321,15 @@ class NotificacionesLocal extends NotificacionesRepository {
   ) async {
     final telefono = barra;
     if (telefono == null) return;
+    final revision = _revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != _revision) return;
       final puestas = _leerBarra(prefs)..['$id'] = avisos;
       await prefs.setString(_claveBarra, jsonEncode(puestas));
+      if (revision != _revision) return;
       await mostrar(telefono);
+      if (revision != _revision) await telefono.cancelar(id);
     } catch (_) {
       // Un aviso del teléfono que falle no debe afectar a la lista.
     }
@@ -305,8 +369,10 @@ class NotificacionesLocal extends NotificacionesRepository {
   Future<void> desdeVentas(List<Venta> ventas) async {
     final cargando = _cargando;
     if (cargando == null) return;
+    final revision = _revision;
     await cargando;
-    if (_usuario == null || !Permisos.puede('Ventas', 'Ventas', 'Ver')) return;
+    if (revision != _revision || _usuario == null || !Permisos.ventas) return;
+    _ventasDenegadas = false;
     final porVerificar = [
       for (final v in ventas)
         if (v.estado == EstadoVenta.porVerificar) v,
@@ -408,10 +474,12 @@ class NotificacionesLocal extends NotificacionesRepository {
   Future<void> desdeInsumos(List<Insumo> insumos) async {
     final cargando = _cargando;
     if (cargando == null) return;
+    final revision = _revision;
     await cargando;
-    if (_usuario == null || !Permisos.puede('Compras', 'Insumos', 'Ver')) {
+    if (revision != _revision || _usuario == null || !Permisos.comprasInsumos) {
       return;
     }
+    _insumosDenegados = false;
     final activos = insumos.where((i) => i.estado);
     final primeraConsulta = !_insumosConsultados;
     _insumosConsultados = true;
@@ -555,7 +623,7 @@ class NotificacionesLocal extends NotificacionesRepository {
   Future<void> refrescar() async {
     final id = _usuario;
     if (id == null) return;
-    _cargando = _cargar(id);
+    _cargando = _cargar(id, _revision);
     await _cargando;
   }
 }

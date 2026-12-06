@@ -151,27 +151,29 @@ class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'La Sirena',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: pal.texto(_textoInicio),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'La Sirena',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: pal.texto(_textoInicio),
+                ),
               ),
-            ),
-            Text(
-              'PIZZA · DESDE 1994',
-              style: TextStyle(
-                fontSize: 11,
-                letterSpacing: 1,
-                fontWeight: FontWeight.w600,
-                color: pal.secundario(_grisInicio),
+              Text(
+                'PIZZA · DESDE 1994',
+                style: TextStyle(
+                  fontSize: 11,
+                  letterSpacing: 1,
+                  fontWeight: FontWeight.w600,
+                  color: pal.secundario(_grisInicio),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -318,30 +320,36 @@ class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
   // ----------------------------------------------------------
   Widget _buildSectionHeader(String title, {VoidCallback? onTap}) {
     final pal = context.pal;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: pal.texto(_textoInicio),
-          ),
-        ),
-        if (onTap != null)
-          GestureDetector(
-            onTap: onTap,
-            child: Text(
-              'Ver todas →',
-              style: TextStyle(
-                color: pal.rojo(_rojoInicio),
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: pal.texto(_textoInicio),
             ),
           ),
-      ],
+          if (onTap != null)
+            GestureDetector(
+              onTap: onTap,
+              child: Text(
+                'Ver todas →',
+                style: TextStyle(
+                  color: pal.rojo(_rojoInicio),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -352,7 +360,7 @@ class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
     final pal = context.pal;
     final destacadas = _destacadas;
     final error = _error;
-    if (destacadas == null && error != null) {
+    if ((destacadas == null && error != null) || destacadas?.isEmpty == true) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(18),
@@ -363,19 +371,21 @@ class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
         child: Column(
           children: [
             Text(
-              error,
+              error ?? 'No hay productos destacados por ahora.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: pal.texto(_textoInicio)),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: _reintentar,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: pal.rojo(_rojoInicio),
-                side: BorderSide(color: pal.rojo(_rojoInicio)),
+            if (error != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _reintentar,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: pal.rojo(_rojoInicio),
+                  side: BorderSide(color: pal.rojo(_rojoInicio)),
+                ),
+                child: const Text('Reintentar'),
               ),
-              child: const Text('Reintentar'),
-            ),
+            ],
           ],
         ),
       );

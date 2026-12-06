@@ -10,6 +10,7 @@ import 'package:sivpro_app/client/screens/profile_screen.dart';
 import 'package:sivpro_app/client/services/cart_service.dart';
 import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/tipos_bebida.dart';
+import 'package:sivpro_app/client/widgets/adiciones.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
@@ -274,6 +275,95 @@ void main() {
       for (final a in CartService.instance.items.single.adiciones)
         (a.nombre, a.cantidad),
     ], unorderedEquals([('Agua Cristal', 1), ('Gaseosa Coca-Cola', 2)]));
+  });
+
+  testWidgets('Hawaiana y sus adiciones respetan el stock actualizado '
+      'al regresar de Bebidas', (tester) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+
+    var porciones = 3;
+    var sodas = 12;
+    const otrasBebidas = [
+      (2, 'Agua Piloto', 3000, 18),
+      (7, 'Gaseosa Pepsi', 2700, 10),
+      (8, 'Gaseosa Cuatro', 2600, 8),
+      (9, 'Gaseosa Premio', 2500, 8),
+      (10, 'Gaseosa Sprite Piloto', 2900, 6),
+    ];
+    Map<String, dynamic> bebidaPiloto(
+      int id,
+      String nombre,
+      int precio,
+      int stock,
+    ) => {
+      ...filaCatalogo(id, nombre, 2, precio: precio, stock: stock),
+      'tipo': 'Reventa',
+      'categoria_nombre': 'Bebidas',
+    };
+
+    List<Map<String, dynamic>> catalogo() => [
+      {
+        ...filaCatalogo(
+          4,
+          'Pizza Hawaiana',
+          1,
+          precio: 3400,
+          precioGrande: 4400,
+          mediana: 4,
+          grande: porciones,
+        ),
+        'categoria_nombre': 'Pizza',
+      },
+      bebidaPiloto(6, 'Gaseosa Coca-Cola', 2800, sodas),
+      for (final (id, nombre, precio, stock) in otrasBebidas)
+        bebidaPiloto(id, nombre, precio, stock),
+    ];
+    backend.rutas['GET /productos'] = (_) => respuesta(catalogo());
+    await montar(
+      tester,
+      ProductDetailScreen(producto: _productos(catalogo()).first),
+    );
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+
+    final porcionesInput = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is ContadorCantidad && w.minValue == 1,
+      ),
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(porcionesInput);
+    await tester.enterText(porcionesInput, '3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tocar(tester, _boton('Agregar Gaseosa Coca-Cola'));
+    await tocar(tester, _boton('Agregar Gaseosa Coca-Cola'));
+    await tocar(tester, find.text('Ver más bebidas'));
+    expect(_cantidad('Gaseosa Coca-Cola', r'$2.800', 2), findsOneWidget);
+    await tocar(tester, _boton('Agregar Gaseosa Sprite Piloto'));
+
+    porciones = 1;
+    sodas = 1;
+    eventos.cambio('productos', '4');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+
+    expect(_cantidad('Gaseosa Coca-Cola', r'$2.800', 1), findsOneWidget);
+    await tocar(tester, find.byTooltip('Volver'));
+    expect(find.text(r'$10.100'), findsOneWidget);
+    await tocar(tester, find.text('Agregar 1 porción al carrito'));
+    final linea = CartService.instance.items.single;
+    expect(linea.cantidad, 1);
+    expect(linea.subtotal, 10100);
+    expect(
+      [for (final a in linea.adiciones) (a.idProducto, a.cantidad)],
+      [(6, 1), (10, 1)],
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    TiempoReal.instance.cerrarSesion();
   });
 
   for (final ancho in [320.0, 360.0]) {

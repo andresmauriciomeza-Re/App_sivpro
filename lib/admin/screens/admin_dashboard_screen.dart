@@ -215,14 +215,64 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   Color get muted => AdminDashboardScreen.muted;
   Color get page => AdminDashboardScreen.page;
 
-  bool get _puedeVentas => Permisos.ventas;
-  bool get _puedeInsumos => Permisos.comprasInsumos;
+  final _auth = AuthService.instance;
+  late var _fuentes = _permisosVigentes;
+  ({bool ventas, bool insumos, bool produccion, bool indicadores})
+  get _permisosVigentes => (
+    ventas: Permisos.ventas,
+    insumos: Permisos.comprasInsumos,
+    produccion: Permisos.produccionOrdenes,
+    indicadores: Permisos.indicadores,
+  );
+
+  bool get _puedeVentas => _fuentes.ventas;
+  bool get _puedeInsumos => _fuentes.insumos;
+  bool get _hayFuentes =>
+      _fuentes.indicadores || _fuentes.insumos || _fuentes.produccion;
 
   @override
   void initState() {
     super.initState();
+    _auth.addListener(_actualizarPermisos);
     _loadAll();
     escucharCambios({'ventas', 'insumos'}, () => _loadAll(silenciosa: true));
+  }
+
+  void _actualizarPermisos() {
+    final nuevas = _permisosVigentes;
+    final anteriores = _fuentes;
+    if (nuevas == anteriores) return;
+    final cambioVentas = nuevas.ventas != anteriores.ventas;
+    final cambioInsumos = nuevas.insumos != anteriores.insumos;
+    setState(() {
+      _fuentes = nuevas;
+      if (cambioVentas) {
+        _ventas = const [];
+        _ventasLoading = nuevas.ventas;
+        _ventasError = null;
+        _ventasProhibidas = false;
+      }
+      if (cambioInsumos) {
+        _insumos = const [];
+        _insumosLoading = nuevas.insumos;
+        _insumosError = null;
+        _insumosProhibidos = false;
+      }
+    });
+    if ((cambioVentas && nuevas.ventas) || (cambioInsumos && nuevas.insumos)) {
+      consultarUnaVez(
+        () => Future.wait([
+          if (cambioVentas && nuevas.ventas) _loadVentas(),
+          if (cambioInsumos && nuevas.insumos) _loadInsumos(),
+        ]),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _auth.removeListener(_actualizarPermisos);
+    super.dispose();
   }
 
   Future<void> _loadAll({bool silenciosa = false}) => consultarUnaVez(
@@ -247,7 +297,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
     try {
       final ventas = await VentasRepository.instance.listar();
-      if (!aceptarRecarga(silenciosa)) return;
+      if (!_puedeVentas || !aceptarRecarga(silenciosa)) return;
       PendingSalesService.instance.actualizarDesde(ventas);
       setState(() {
         _ventas = ventas;
@@ -256,15 +306,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         _ventasError = null;
       });
     } catch (error) {
-      if (!aceptarRecarga(silenciosa)) return;
-      if (error is ApiException && error.statusCode == 403) {
-        setState(() => _ventasProhibidas = true);
-        return;
-      }
-      if (silenciosa) return;
+      if (!_puedeVentas || !aceptarRecarga(silenciosa)) return;
+      final prohibidas = error is ApiException && error.statusCode == 403;
       setState(() {
         _ventasLoading = false;
-        _ventasError = error is ApiException
+        _ventasProhibidas = prohibidas;
+        _ventasError = prohibidas
+            ? 'No tienes autorización para consultar las ventas.'
+            : error is ApiException
             ? error.message
             : 'No se pudieron cargar las ventas.';
       });
@@ -281,7 +330,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
     try {
       final insumos = await InsumosRepository.instance.listar(estado: true);
-      if (!aceptarRecarga(silenciosa)) return;
+      if (!_puedeInsumos || !aceptarRecarga(silenciosa)) return;
       setState(() {
         _insumos = insumos;
         _insumosProhibidos = false;
@@ -289,15 +338,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         _insumosError = null;
       });
     } catch (error) {
-      if (!aceptarRecarga(silenciosa)) return;
-      if (error is ApiException && error.statusCode == 403) {
-        setState(() => _insumosProhibidos = true);
-        return;
-      }
-      if (silenciosa) return;
+      if (!_puedeInsumos || !aceptarRecarga(silenciosa)) return;
+      final prohibidos = error is ApiException && error.statusCode == 403;
       setState(() {
         _insumosLoading = false;
-        _insumosError = error is ApiException
+        _insumosProhibidos = prohibidos;
+        _insumosError = prohibidos
+            ? 'No tienes autorización para consultar los insumos.'
+            : error is ApiException
             ? error.message
             : 'No se pudieron cargar los insumos.';
       });
@@ -333,7 +381,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                             fontSize: 15,
                           ),
                         ),
-                        if (Permisos.indicadores) ...[
+                        if (!_hayFuentes)
+                          _avisoSinFuentes()
+                        else if (_fuentes.indicadores) ...[
                           const SizedBox(height: 22),
                           TarjetaAnimada(
                             key: const ValueKey('indicadores'),
@@ -344,11 +394,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         ..._buildSummarySection(),
                         // Solo con Producción › Orden de Producción › Ver: sin
                         // permiso no se monta la tarjeta ni se llama al backend.
-                        if (Permisos.produccionOrdenes)
+                        if (_fuentes.produccion)
                           TarjetaAnimada(
                             key: const ValueKey('resumen-produccion'),
                             indice:
-                                (Permisos.indicadores ? 1 : 0) +
+                                (_fuentes.indicadores ? 1 : 0) +
                                 _cantidadTarjetasResumen,
                             child: ProductionSummaryCard(recarga: _refreshTick),
                           ),
@@ -365,22 +415,52 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
+  Widget _avisoSinFuentes() => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(top: 22),
+    padding: const EdgeInsets.all(18),
+    decoration: _cardDecoration(),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Resumen del día',
+          style: GoogleFonts.poppins(
+            color: context.pal.texto(ink),
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _mensajeResumen(
+          'No tienes indicadores disponibles con los permisos asignados.',
+        ),
+      ],
+    ),
+  );
+
+  Widget _mensajeResumen(String texto) => Text(
+    texto,
+    style: GoogleFonts.poppins(
+      color: context.pal.secundario(muted),
+      fontSize: 14,
+    ),
+  );
+
   /// Acceso a la pantalla de Indicadores.
   Widget _buildIndicatorsButton() => ToqueTarjeta(
     builder: (_, _) => _buildAccesoButton(
       Icons.insights_outlined,
       'Ver indicadores',
-      const IndicatorsScreen(),
+      () => openIndicators(context),
     ),
   );
 
   /// Botón de acceso a una pantalla desde el Dashboard.
-  Widget _buildAccesoButton(IconData icono, String texto, Widget destino) {
+  Widget _buildAccesoButton(IconData icono, String texto, VoidCallback onTap) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => destino)),
+      onTap: onTap,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -428,7 +508,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<Widget> _buildSummarySection() {
     final mostrarVentas = _puedeVentas && !_ventasProhibidas;
     final mostrarInsumos = _puedeInsumos && !_insumosProhibidos;
-    if (!mostrarVentas && !mostrarInsumos) return const [];
+    if (!_puedeVentas && !_puedeInsumos) return const [];
 
     final hoy = diaBogotaTexto();
     final completadasHoy = ventasCompletadas(
@@ -447,9 +527,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ? () => openSalesManagement(context, estado: estado)
         : null;
     final VoidCallback? abrirInsumos = Permisos.comprasInsumos
-        ? () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => insumosScreen()))
+        ? () => openSupplies(context)
         : null;
 
     final cards = <Widget>[
@@ -478,8 +556,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           builder: (context, count, _) => SummaryCard(
             icon: Icons.schedule_outlined,
             title: 'Ventas por verificar',
-            value: '$count',
-            numero: count,
+            value: ventasListas ? '$count' : '—',
+            numero: ventasListas ? count : null,
             onTap: abrirVentas(EstadoVenta.porVerificar),
           ),
         ),
@@ -498,15 +576,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
     return [
       const SizedBox(height: 28),
-      if (mostrarVentas && _ventasError != null)
+      if ((_puedeVentas && _ventasLoading) ||
+          (_puedeInsumos && _insumosLoading))
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+      if (_puedeVentas && _ventasError != null)
         _errorRow(_ventasError!, () => consultarUnaVez(_loadVentas)),
-      if (mostrarInsumos && _insumosError != null)
+      if (_puedeInsumos && _insumosError != null)
         _errorRow(_insumosError!, () => consultarUnaVez(_loadInsumos)),
-      SummaryCardsGrid(
-        key: const ValueKey('resumen'),
-        cards: cards,
-        indiceEntrada: Permisos.indicadores ? 1 : 0,
-      ),
+      if (mostrarVentas && ventasListas && _ventas.isEmpty)
+        _mensajeResumen('No hay registros de ventas.'),
+      if (mostrarInsumos && insumosListos && _insumos.isEmpty)
+        _mensajeResumen('No hay insumos disponibles.'),
+      if (cards.isNotEmpty)
+        SummaryCardsGrid(
+          key: const ValueKey('resumen'),
+          cards: cards,
+          indiceEntrada: _fuentes.indicadores ? 1 : 0,
+        ),
     ];
   }
 
@@ -535,19 +624,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   /// Las 5 ventas más recientes (el backend las entrega de la más nueva a la
   /// más antigua). Solo con permiso de ventas.
   List<Widget> _buildRecentSection() {
-    if (!_puedeVentas || _ventasProhibidas) return const [];
+    if (!_puedeVentas || _ventasError != null || _ventas.isEmpty) {
+      return const [];
+    }
     final recientes = _ventas.take(5).toList();
     _entradasRecientes.actualizar(
       _ventas.map((v) => v.id),
       recientes.map((v) => v.id),
     );
     final indice =
-        (Permisos.indicadores ? 1 : 0) +
+        (_fuentes.indicadores ? 1 : 0) +
         _cantidadTarjetasResumen +
-        (Permisos.produccionOrdenes ? 1 : 0);
-    if (!_ventasLoading && _ventasError == null && recientes.isEmpty) {
-      return const [];
-    }
+        (_fuentes.produccion ? 1 : 0);
     return [
       const SizedBox(height: 34),
       // "Ver todos" baja a otra línea si no cabe junto al título.
@@ -582,11 +670,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       ),
       const SizedBox(height: 16),
-      if (_ventasLoading && _ventas.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
-          child: Center(child: CircularProgressIndicator()),
-        ),
       for (final (i, venta) in recientes.indexed)
         _entradasRecientes.tarjeta(
           venta.id,

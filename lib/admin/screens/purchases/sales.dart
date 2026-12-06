@@ -17,7 +17,12 @@ class SalesScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.instance,
+    builder: _conPermisos,
+  );
+
+  Widget _conPermisos(BuildContext context, Widget? _) {
     final modules = [
       if (Permisos.ventasClientes) _modules[0],
       if (Permisos.ventas) _modules[1],
@@ -79,15 +84,13 @@ class SalesScreen extends StatelessWidget {
                           icon: modules[i].icon,
                           title: modules[i].title,
                           description: modules[i].description,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => switch (modules[i].title) {
-                                'Gestión Clientes' =>
+                          onTap: modules[i] == _modules[0]
+                              ? () => _abrirGestion(
+                                  context,
                                   const _ClientManagementScreen(),
-                                _ => const _SalesManagementScreen(),
-                              },
-                            ),
-                          ),
+                                  () => Permisos.ventasClientes,
+                                )
+                              : () => openSalesManagement(context),
                         ),
 
                         if (i != modules.length - 1)
@@ -249,8 +252,17 @@ class _SalesManagementScreenState extends State<_SalesManagementScreen>
             _error = null;
           });
         } catch (error) {
-          if (silenciosa) return;
           if (!mounted) return;
+          if (error is ApiException && error.statusCode == 403) {
+            setState(() {
+              _sales = const [];
+              _loading = false;
+              _error = error.message;
+            });
+            PendingSalesService.instance.invalidarLectura();
+            return;
+          }
+          if (silenciosa) return;
           final message = error is ApiException
               ? error.message
               : 'No se pudieron cargar las ventas.';
@@ -667,7 +679,11 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen>
   void initState() {
     super.initState();
     _refresh();
-    escucharCambios({'ventas'}, () => _refresh(silenciosa: true));
+    escucharCambios(
+      {'ventas'},
+      () => _refresh(silenciosa: true),
+      aunqueCubierta: true,
+    );
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`
@@ -688,6 +704,10 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen>
         _error = null;
       });
     } catch (error) {
+      if (retirarContenidoDenegado(error)) {
+        Comprobantes.limpiarCache();
+        return;
+      }
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -726,7 +746,15 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen>
         _resumenError = null;
       });
     } catch (error) {
-      if (!mounted || silenciosa) return;
+      if (!mounted) return;
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() {
+          _resumen = null;
+          _resumenError = error.message;
+        });
+        return;
+      }
+      if (silenciosa) return;
       setState(() {
         _resumenError = error is ApiException
             ? error.message
@@ -876,6 +904,8 @@ class _SaleDetailScreenState extends State<_SaleDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final s = _sale;
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
@@ -1695,9 +1725,9 @@ class _ReceiptImage extends StatelessWidget {
     final text = raw.trim();
 
     Widget image;
-    if (text.startsWith('http://') || text.startsWith('https://')) {
-      image = Image.network(
-        text,
+    if (Comprobantes.enlace(text) != null) {
+      image = Image(
+        image: Comprobantes.imagen(text),
         fit: BoxFit.contain,
         loadingBuilder: (context, child, progress) => progress == null
             ? child

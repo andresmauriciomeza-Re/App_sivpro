@@ -201,11 +201,13 @@ class _CategoriaState extends State<_Categoria>
                       color: pal.texto(Colors.black87),
                     ),
                   ),
-                  Text(
-                    'Volver al menú',
-                    style: GoogleFonts.montserrat(
-                      fontSize: 20,
-                      color: pal.texto(Colors.black87),
+                  Flexible(
+                    child: Text(
+                      'Volver al menú',
+                      style: GoogleFonts.montserrat(
+                        fontSize: 20,
+                        color: pal.texto(Colors.black87),
+                      ),
                     ),
                   ),
                 ],

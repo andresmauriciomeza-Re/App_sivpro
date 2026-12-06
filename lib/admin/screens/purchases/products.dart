@@ -216,9 +216,9 @@ class _ProductManagementScreenState extends State<_ProductManagementScreen>
         _errorMessage = null;
       });
     } on ApiException catch (error) {
-      if (silenciosa) return;
-      if (!mounted) return;
+      if (!mounted || (silenciosa && error.statusCode != 403)) return;
       setState(() {
+        if (error.statusCode == 403) _products = const [];
         _loading = false;
         _errorMessage = error.message;
       });
@@ -704,6 +704,7 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen>
         _detailError = null;
       });
     } on ApiException catch (error) {
+      if (retirarContenidoDenegado(error)) return;
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -738,6 +739,8 @@ class _ProductDetailScreenState extends State<_ProductDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final product = _product;
 
     return Scaffold(

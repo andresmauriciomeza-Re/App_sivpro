@@ -101,6 +101,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
         _cargarImagenes(recargar: true),
       ]),
       ocupada: () => _cancelando,
+      aunqueCubierta: true,
     );
   }
 
@@ -150,14 +151,24 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
             }
           })
           .catchError((Object error) {
-            if (!silenciosa && error is ApiException) _avisar(error.message);
+            if (retirarContenidoDenegado(error, incluirNoEncontrado: true)) {
+              _contador?.cancel();
+              _resumen = null;
+              Comprobantes.limpiarCache();
+            } else if (!silenciosa && error is ApiException) {
+              _avisar(error.message);
+            }
           }),
       _repositorio
           .resumenPagos(id)
           .then((resumen) {
             if (aceptarRecarga(silenciosa)) setState(() => _resumen = resumen);
           })
-          .catchError((Object _) {}),
+          .catchError((Object error) {
+            if (mounted && error is ApiException && error.statusCode == 403) {
+              setState(() => _resumen = null);
+            }
+          }),
     ]);
   });
 
@@ -249,7 +260,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
 
   Future<void> _completarPago() async {
     final resumen = _resumen;
-    if (resumen == null) return;
+    if (resumen == null || CuentasPago.habilitados.isEmpty) return;
     final tema = Theme.of(context);
     final enviado = await showModalBottomSheet<bool>(
       context: context,
@@ -270,9 +281,14 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
   }
 
   Future<void> _abrirEnlace(String url) async {
+    final uri = Comprobantes.enlace(url);
+    if (uri == null) {
+      _avisar('No se pudo abrir el archivo.');
+      return;
+    }
     try {
       final abierta = await launchUrl(
-        Uri.parse(url),
+        uri,
         mode: LaunchMode.externalApplication,
       );
       if (!abierta) _avisar('No se pudo abrir el archivo.');
@@ -502,7 +518,9 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
                   'Pago completo. Estamos revisando tu pedido.',
                   style: _texto(color: violeta),
                 ),
-              if (_puedeCompletarPago)
+              if (_puedeCompletarPago && CuentasPago.habilitados.isEmpty)
+                Text(CuentasPago.noDisponible, style: _texto(color: violeta)),
+              if (_puedeCompletarPago && CuentasPago.habilitados.isNotEmpty)
                 ElevatedButton(
                   onPressed: _completarPago,
                   style: ElevatedButton.styleFrom(
@@ -584,6 +602,9 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
   }
 
   Widget _buildComprobantePago(String url) {
+    if (Comprobantes.enlace(url) == null) {
+      return const Text('Comprobante no disponible.');
+    }
     final pal = context.pal;
     if (_esPdf(url)) {
       return TextButton.icon(
@@ -607,8 +628,8 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
           width: double.infinity,
           constraints: const BoxConstraints(maxHeight: 224),
           color: pal.campo(const Color(0xFFF2F2F2)),
-          child: Image.network(
-            url,
+          child: Image(
+            image: Comprobantes.imagen(url),
             fit: BoxFit.contain,
             semanticLabel: 'Comprobante de pago',
             errorBuilder: (context, error, stackTrace) => Padding(
@@ -722,6 +743,8 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final pal = context.pal;
     final pedido = _pedido;
     final mensaje = mensajeEstadoPedido(pedido);
@@ -1355,8 +1378,8 @@ class _CompletarPagoState extends State<_CompletarPago> {
             const SizedBox(height: 8),
             Row(
               children: [
-                for (final opcion in CuentasPago.metodos) ...[
-                  if (opcion != CuentasPago.metodos.first)
+                for (final opcion in CuentasPago.habilitados) ...[
+                  if (opcion != CuentasPago.habilitados.first)
                     const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton(

@@ -4,7 +4,12 @@ class ProductionModulesScreen extends StatelessWidget {
   const ProductionModulesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.instance,
+    builder: _conPermisos,
+  );
+
+  Widget _conPermisos(BuildContext context, Widget? _) {
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
@@ -54,6 +59,7 @@ class ProductionModulesScreen extends StatelessWidget {
                           'Órdenes de producción',
                           'Consultar, actualizar y cambiar estado de órdenes.',
                           const _ProductionOrdersScreen(),
+                          () => Permisos.produccionOrdenes,
                         ),
                       if (Permisos.produccionProductos)
                         _moduleCard(
@@ -62,6 +68,7 @@ class ProductionModulesScreen extends StatelessWidget {
                           'Productos',
                           'Consultar y actualizar productos.',
                           const _ProductManagementScreen(),
+                          () => Permisos.produccionProductos,
                         ),
                     ].expand(
                       (tarjeta) => [
@@ -87,6 +94,7 @@ class ProductionModulesScreen extends StatelessWidget {
     String title,
     String description,
     Widget destination,
+    bool Function() autorizado,
   ) {
     return ModuleCard(
       conOndas: true,
@@ -97,9 +105,7 @@ class ProductionModulesScreen extends StatelessWidget {
       icon: icon,
       title: title,
       description: description,
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => destination)),
+      onTap: () => _abrirGestion(context, destination, autorizado),
     );
   }
 
@@ -173,9 +179,9 @@ class _ProductionOrdersScreenState extends State<_ProductionOrdersScreen>
         _errorMessage = null;
       });
     } on ApiException catch (error) {
-      if (silenciosa) return;
-      if (!mounted) return;
+      if (!mounted || (silenciosa && error.statusCode != 403)) return;
       setState(() {
+        if (error.statusCode == 403) _orders = const [];
         _loading = false;
         _errorMessage = error.message;
       });
@@ -920,6 +926,7 @@ class _ProductionOrderDetailScreenState
         _loading = false;
       });
     } on ApiException catch (error) {
+      if (retirarContenidoDenegado(error)) return;
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -938,6 +945,8 @@ class _ProductionOrderDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(

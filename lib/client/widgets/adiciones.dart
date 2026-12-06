@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +18,30 @@ class AdicionesElegidas extends ChangeNotifier {
   int de(ProductoCatalogo bebida) => _cantidades[_clave(bebida)] ?? 0;
 
   void poner(ProductoCatalogo bebida, int cantidad) {
-    _cantidades[_clave(bebida)] = cantidad;
+    final clave = _clave(bebida);
+    if (cantidad == 0) {
+      _cantidades.remove(clave);
+    } else {
+      _cantidades[clave] = cantidad;
+    }
+    notifyListeners();
+  }
+
+  void ajustarAlCatalogo(List<ProductoCatalogo> bebidas) {
+    if (_cantidades.isEmpty) return;
+    final ajustadas = <String, int>{};
+    for (final bebida in bebidas) {
+      final cantidad = de(bebida);
+      if (cantidad == 0 || bebida.estado != EstadoMenu.disponible) continue;
+      ajustadas[_clave(bebida)] = math.min(cantidad, bebida.stock ?? cantidad);
+    }
+    if (ajustadas.length == _cantidades.length &&
+        ajustadas.entries.every((e) => _cantidades[e.key] == e.value)) {
+      return;
+    }
+    _cantidades
+      ..clear()
+      ..addAll(ajustadas);
     notifyListeners();
   }
 }

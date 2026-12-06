@@ -161,6 +161,54 @@ void main() {
       expect(find.byType(ProductDetailScreen), findsOneWidget);
     });
 
+    testWidgets(
+      'un catálogo sin coincidencias explica el vacío de Destacadas y Favoritas',
+      (tester) async {
+        backend.rutas['GET /productos'] = (_) => respuesta([
+          filaCatalogo(50, 'Pizza Piloto', 1),
+          filaCatalogo(51, 'Agua Piloto', 3),
+        ]);
+        await _montar(tester, ancho: 320, letra: 1.3);
+        expect(
+          find.text('No hay productos destacados por ahora.'),
+          findsOneWidget,
+        );
+        expect(find.text('Pizza Piloto'), findsNothing);
+        expect(find.text('Reintentar'), findsNothing);
+
+        await _tocar(tester, find.text('Ver todas →').first);
+        expect(
+          find.text('Todavía no hay productos en esta categoría.'),
+          findsOneWidget,
+        );
+        expect(find.text('Pizza Piloto'), findsNothing);
+        expect(backend.a('GET /productos'), hasLength(1));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Favoritas se obtiene del catálogo al reabrir Inicio', (
+      tester,
+    ) async {
+      await _montar(tester);
+      await _tocar(tester, find.text('Ver todas →').first);
+      expect(find.text('Pizza Pollo'), findsOneWidget);
+      expect(find.text('Pizza Hawaiana'), findsOneWidget);
+
+      // El catálogo es público. La lista vuelve a resolverse al cargarlo.
+      CatalogoRepository.instance.limpiar();
+      backend.rutas['GET /productos'] = (_) => respuesta([
+        filaCatalogo(3, 'PIZZA PEPERÓNI', 1),
+        filaCatalogo(40, 'Pizza Piloto', 1),
+      ]);
+      await _montar(tester);
+      await _tocar(tester, find.text('Ver todas →').first);
+      expect(find.text('PIZZA PEPERÓNI'), findsOneWidget);
+      expect(find.text('Pizza Pollo'), findsNothing);
+      expect(find.text('Pizza Piloto'), findsNothing);
+      expect(backend.a('GET /productos'), hasLength(2));
+    });
+
     testWidgets('"Ver todas" abre Favoritas', (tester) async {
       await _montar(tester);
       await _tocar(tester, find.text('Ver todas →').first);

@@ -9,6 +9,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/login_screen.dart';
 import '../../auth/permisos.dart';
+import '../../client/screens/home_screen.dart';
+import '../../client/services/comprobantes.dart';
 import '../../config/api_config.dart';
 import '../../network/api_exception.dart';
 import '../../shared/app_header.dart';
@@ -92,13 +94,14 @@ void navigateToBottomModule(BuildContext context, int index) {
     return;
   }
 
-  final permitido = switch (index) {
-    1 => Permisos.compras,
-    2 => Permisos.produccion,
-    3 => Permisos.moduloVentas,
-    _ => true,
+  final (destino, autorizado) = switch (index) {
+    1 => (const PurchasesScreen(), () => Permisos.compras),
+    2 => (const ProductionModulesScreen(), () => Permisos.produccion),
+    3 => (const SalesScreen(), () => Permisos.moduloVentas),
+    4 => (const ProfileScreen._desdeInicio(), () => true),
+    _ => (const PurchasesScreen(), () => Permisos.compras),
   };
-  if (!permitido) {
+  if (!_esPersonal || !autorizado()) {
     ScaffoldMessenger.of(context).mostrarMensaje(
       'No tienes permiso para acceder a este módulo.',
       tipo: TipoMensaje.error,
@@ -109,36 +112,93 @@ void navigateToBottomModule(BuildContext context, int index) {
     return;
   }
 
-  final Widget destination = switch (index) {
-    1 => const PurchasesScreen(),
-    2 => const ProductionModulesScreen(),
-    3 => const SalesScreen(),
-    4 => const ProfileScreen(),
-    _ => const PurchasesScreen(),
-  };
-
   Navigator.of(context).pushAndRemoveUntil(
-    _rutaSinTransicion(destination),
+    _RutaPersonal(destino, autorizado, sinTransicion: true),
     (route) => route.isFirst,
   );
 }
 
-/// Ruta sin transición para cambiar de módulo: la pantalla cambia al instante
-/// y solo se ve deslizar la píldora de la barra inferior.
-Route<T> _rutaSinTransicion<T>(Widget pagina) => PageRouteBuilder<T>(
-  pageBuilder: (context, animation, secondaryAnimation) => pagina,
-  transitionDuration: Duration.zero,
-  reverseTransitionDuration: Duration.zero,
+/// Conserva la ruta mientras su gestión siga autorizada. Si se revoca, cierra
+/// también los detalles o diálogos abiertos desde esa gestión.
+class _RutaPersonal extends MaterialPageRoute<void> {
+  _RutaPersonal(Widget pagina, this.autorizado, {this.sinTransicion = false})
+    : super(builder: (_) => pagina);
+
+  final bool Function() autorizado;
+  final bool sinTransicion;
+  final _auth = AuthService.instance;
+  bool _cierreProgramado = false;
+
+  @override
+  Duration get transitionDuration =>
+      sinTransicion ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      sinTransicion ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  void install() {
+    super.install();
+    _auth.addListener(_revisarAcceso);
+  }
+
+  void _revisarAcceso() {
+    if (_cierreProgramado ||
+        !_auth.isAuthenticated ||
+        (_esPersonal && autorizado())) {
+      return;
+    }
+    _cierreProgramado = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      _cierreProgramado = false;
+      final nav = navigator;
+      if (nav == null ||
+          !isActive ||
+          !_auth.isAuthenticated ||
+          (_esPersonal && autorizado())) {
+        return;
+      }
+      nav.popUntil((ruta) => identical(ruta, this) || ruta.isFirst);
+      if (isActive) nav.removeRoute(this);
+    });
+    binding.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    _auth.removeListener(_revisarAcceso);
+    super.dispose();
+  }
+}
+
+void _abrirGestion(
+  BuildContext context,
+  Widget destino,
+  bool Function() autorizado,
+) {
+  if (_esPersonal && autorizado()) {
+    Navigator.of(context).push(_RutaPersonal(destino, autorizado));
+  }
+}
+
+void openIndicators(BuildContext context) => _abrirGestion(
+  context,
+  const IndicatorsScreen(),
+  () => Permisos.indicadores,
 );
 
+void openSupplies(BuildContext context) =>
+    _abrirGestion(context, insumosScreen(), () => Permisos.comprasInsumos);
+
 /// Abre Gestión Ventas; [estado] preselecciona el filtro por estado.
-void openSalesManagement(BuildContext context, {EstadoVenta? estado}) {
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => _SalesManagementScreen(estadoInicial: estado),
-    ),
-  );
-}
+void openSalesManagement(BuildContext context, {EstadoVenta? estado}) =>
+    _abrirGestion(
+      context,
+      _SalesManagementScreen(estadoInicial: estado),
+      () => Permisos.ventas,
+    );
 
 class PurchasesScreen extends StatelessWidget {
   const PurchasesScreen({super.key});
@@ -149,7 +209,12 @@ class PurchasesScreen extends StatelessWidget {
   static const Color page = Color(0xFFFFFBFA);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.instance,
+    builder: _conPermisos,
+  );
+
+  Widget _conPermisos(BuildContext context, Widget? _) {
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
@@ -191,12 +256,12 @@ class PurchasesScreen extends StatelessWidget {
                           conOndas: true,
                           indiceEntrada: 0,
                           icon: Icons.shopping_bag_outlined,
-                          title: 'Compras',
+                          title: 'Gestión Compras',
                           description: 'Consultar compras',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const PurchaseManagementScreen(),
-                            ),
+                          onTap: () => _abrirGestion(
+                            context,
+                            const PurchaseManagementScreen(),
+                            () => Permisos.comprasCompra,
                           ),
                         ),
                         const SizedBox(height: ModuleCard.separacion),
@@ -209,11 +274,7 @@ class PurchasesScreen extends StatelessWidget {
                           title: 'Insumos',
                           description:
                               'Control de inventario, stock bajo y actualización de unidades.',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const _SupplyManagementScreen(),
-                            ),
-                          ),
+                          onTap: () => openSupplies(context),
                         ),
                         const SizedBox(height: ModuleCard.separacion),
                       ],
@@ -227,10 +288,10 @@ class PurchasesScreen extends StatelessWidget {
                           title: 'Proveedores',
                           description:
                               'Directorio de contactos, estados e historial de distribuidores.',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const ProviderManagementScreen(),
-                            ),
+                          onTap: () => _abrirGestion(
+                            context,
+                            const ProviderManagementScreen(),
+                            () => Permisos.comprasProveedores,
                           ),
                         ),
                     ],

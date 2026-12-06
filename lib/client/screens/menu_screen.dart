@@ -129,6 +129,19 @@ class _MenuState extends State<_Menu> with VistaTiempoReal<_Menu> {
         entry,
   ];
 
+  ProductoCatalogo _productoDePortada(
+    MapEntry<String, List<ProductoCatalogo>> categoria,
+  ) {
+    final primero = categoria.value.first;
+    if (categoria.key == seccionFavoritas) return primero;
+    return categoria.value.firstWhere(
+      (producto) =>
+          producto.disponible == primero.disponible &&
+          fuentesImagen(producto).isNotEmpty,
+      orElse: () => primero,
+    );
+  }
+
   void _abrirCategoria(String categoria) {
     Navigator.push(
       context,
@@ -413,7 +426,7 @@ class _MenuState extends State<_Menu> with VistaTiempoReal<_Menu> {
                       vertical: 8,
                     ),
                     child: _MenuCard(
-                      item: entry.value.first,
+                      item: _productoDePortada(entry),
                       onTap: () => _abrirCategoria(entry.key),
                       textoNegro: true,
                     ),

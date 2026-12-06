@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import '../../shared/numeros.dart';
 
 /// Sección del menú móvil a la que pertenece un producto del catálogo.
@@ -12,60 +14,18 @@ const String _sinTilde = 'aeiouun';
 
 /// Nombre comparable: minúsculas, sin tildes, espacios simples y sin el
 /// prefijo "pizza " (como la web al resolver favoritas e imágenes).
-String normalizarNombreProducto(String nombre) {
+String normalizarNombreProducto(String nombre) =>
+    _normalizarTexto(nombre).replaceFirst(RegExp(r'^pizza '), '');
+
+String _normalizarTexto(String texto) {
   final buffer = StringBuffer();
-  for (final rune in nombre.trim().toLowerCase().runes) {
+  for (final rune in texto.trim().toLowerCase().runes) {
     final caracter = String.fromCharCode(rune);
     final i = _conTilde.indexOf(caracter);
     buffer.write(i >= 0 ? _sinTilde[i] : caracter);
   }
-  return buffer
-      .toString()
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .replaceFirst(RegExp(r'^pizza '), '');
+  return buffer.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
-
-/// Descripciones que la móvil ya mostraba (catálogo fijo), por nombre
-/// normalizado. Tienen prioridad sobre las de la web.
-const Map<String, String> _descripcionesMovil = {
-  'canon':
-      'Salsa de tomate casera, mozzarella fresca y albahaca del jardín. La '
-      'pizza que nos hizo famosos.',
-  'pepperoni carnes': 'Nuestra masa madre con pepperoni y mozzarella.',
-  'de hawaii': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'de jamon con queso': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'maicitos': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'peperoni': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'pollo': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'tocineta': 'El sabor del sur de Italia, con anchoas y alcaparras.',
-  'hawaiana': 'Jamón, piña asada y mozzarella extra.',
-  'lasana de carne':
-      'Nuestra lasaña artesanal preparada con capas de pasta fresca, carne '
-      'de res seleccionada, salsa boloñesa de la casa y una mezcla secreta de '
-      'quesos gratinados.',
-  'lasana mixta':
-      'Capas de vegetales frescos de temporada, salsa blanca casera y quesos '
-      'gratinados.',
-  'lasana pollo':
-      'Capas de vegetales frescos de temporada, salsa blanca casera y quesos '
-      'gratinados.',
-};
-
-/// Descripciones de la web (el backend no las trae), por nombre normalizado.
-const Map<String, String> _descripcionesWeb = {
-  'peperoni': 'Rodajas de peperoni sobre queso derretido.',
-  'jamon': 'Peperoni y hierbas sobre queso derretido.',
-  'hawaiana': 'Jamón y trozos de piña sobre queso derretido.',
-  'pollo': 'Tiras de pollo y queso derretido con hierbas.',
-  'canon': 'Trozos de jamón sobre queso derretido.',
-  'maicitos': 'Granos de maíz sobre queso derretido con hierbas.',
-  'paisa': 'Carne molida, trozos de carne y peperoni sobre queso derretido.',
-  'tocineta': 'Trozos de tocineta sobre queso derretido.',
-  'lasana carne': 'Capas de pasta con carne molida y queso gratinado.',
-  'lasana pollo':
-      'Lasaña de pollo con capas de pasta, salsa y queso gratinado.',
-  'lasana mixta': 'Lasaña mixta con capas de pasta, salsa y queso gratinado.',
-};
 
 /// Fotos locales de la app por nombre normalizado (respaldo de la imagen).
 const Map<String, String> _assetsLocales = {
@@ -161,11 +121,14 @@ class ProductoCatalogo {
     final precioGrande = numeroTolerante(json['precio_grande'])?.round();
     final stock = _unidades(json['stock']);
     final imagenes = json['imagenes'];
+    final descripcion = json['descripcion'];
     return ProductoCatalogo(
       id: numeroTolerante(json['id_producto'])?.toInt(),
       nombre: nombre,
       seccion: seccion,
-      descripcion: _descripcionesMovil[clave] ?? _descripcionesWeb[clave],
+      descripcion: descripcion is String && descripcion.trim().isNotEmpty
+          ? descripcion.trim()
+          : null,
       tamanos: switch (seccion) {
         SeccionMenu.pizzas => [
           TamanoProducto(
@@ -232,19 +195,22 @@ class ProductoCatalogo {
 }
 
 SeccionMenu _seccionDe(int? idCategoria, String categoria) {
-  switch (idCategoria) {
-    case 1:
-      return SeccionMenu.pizzas;
-    case 2:
-      return SeccionMenu.lasanas;
-    case 3:
-      return SeccionMenu.bebidas;
+  final nombre = _normalizarTexto(categoria);
+  if (nombre.isNotEmpty) {
+    if (nombre.contains('bebida')) return SeccionMenu.bebidas;
+    if (nombre.contains('lasana')) return SeccionMenu.lasanas;
+    if (nombre.contains('pizza')) return SeccionMenu.pizzas;
+    return SeccionMenu.otra;
   }
-  final nombre = normalizarNombreProducto(categoria);
-  if (nombre.contains('pizza')) return SeccionMenu.pizzas;
-  if (nombre.contains('lasana')) return SeccionMenu.lasanas;
-  if (nombre.contains('bebida')) return SeccionMenu.bebidas;
-  return SeccionMenu.otra;
+
+  // Las respuestas antiguas del entorno local omitían categoria_nombre.
+  if (kReleaseMode) return SeccionMenu.otra;
+  return switch (idCategoria) {
+    1 => SeccionMenu.pizzas,
+    2 => SeccionMenu.lasanas,
+    3 => SeccionMenu.bebidas,
+    _ => SeccionMenu.otra,
+  };
 }
 
 /// Unidades enteras no negativas; null (o negativo) = sin límite.

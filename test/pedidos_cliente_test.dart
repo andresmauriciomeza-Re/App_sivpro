@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +12,7 @@ import 'package:sivpro_app/client/screens/my_orders_screen.dart';
 import 'package:sivpro_app/client/screens/order_detail_screen.dart';
 import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/comprobantes.dart';
+import 'package:sivpro_app/client/widgets/pago_transferencia.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/client/widgets/estado_pedido.dart';
@@ -74,6 +74,8 @@ void main() {
   });
   setUp(() {
     backend = BackendFalso();
+    CuentasPago.cuentaParaPruebas = CuentasPago.cuentaEjemplo;
+    addTearDown(() => CuentasPago.cuentaParaPruebas = null);
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     backend.rutas['GET /ventas/mias'] = (_) => respuesta([ventaFila()]);
     backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(ventaFila());
@@ -259,18 +261,21 @@ void main() {
       expect(find.text('Ir al menú'), findsOneWidget);
     });
 
-    testWidgets('error con Reintentar', (tester) async {
-      backend.rutas['GET /ventas/mias'] = (_) =>
-          errorBackend(503, 'El servicio no está disponible en este momento.');
-      await _montar(tester, const MyOrdersScreen());
-      expect(
-        find.text('El servicio no está disponible en este momento.'),
-        findsOneWidget,
-      );
-      backend.rutas['GET /ventas/mias'] = (_) => respuesta([ventaFila()]);
-      await _tocar(tester, find.text('Reintentar'));
-      expect(find.text('Pedido #41'), findsOneWidget);
-    });
+    for (final (estado, mensaje) in [
+      (503, 'El servicio no está disponible en este momento.'),
+      (404, 'Ruta fuera del piloto local.'),
+    ]) {
+      testWidgets('error $estado con Reintentar', (tester) async {
+        backend.rutas['GET /ventas/mias'] = (_) =>
+            errorBackend(estado, mensaje);
+        await _montar(tester, const MyOrdersScreen());
+        expect(find.text(mensaje), findsOneWidget);
+        expect(find.text('Aún no tienes pedidos'), findsNothing);
+        backend.rutas['GET /ventas/mias'] = (_) => respuesta([ventaFila()]);
+        await _tocar(tester, find.text('Reintentar'));
+        expect(find.text('Pedido #41'), findsOneWidget);
+      });
+    }
 
     testWidgets('mientras carga muestra el indicador', (tester) async {
       final pendiente = Completer<http.Response>();
@@ -458,16 +463,41 @@ void main() {
       });
     });
 
+    testWidgets('al volver a conectar vuelve a leer pedido, pagos y catálogo', (
+      tester,
+    ) async {
+      final eventos = EventosFalsos()..instalar();
+      addTearDown(eventos.cerrar);
+      TiempoReal.instance.iniciarSesion();
+      await _montar(tester, OrderDetailScreen(pedido: _pedido(ventaFila())));
+      eventos.enviar('event: conectado\ndata: {}\n\n');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+
+      const rutas = [
+        'GET /ventas/mias/41',
+        'GET /ventas/mias/41/pagos',
+        'GET /productos',
+      ];
+      final antes = [for (final ruta in rutas) backend.a(ruta).length];
+      TiempoReal.instance.didChangeAppLifecycleState(AppLifecycleState.paused);
+      TiempoReal.instance.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      eventos.enviar('event: conectado\ndata: {}\n\n');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      expect(
+        [for (final ruta in rutas) backend.a(ruta).length],
+        [for (final cantidad in antes) cantidad + 1],
+      );
+    });
+
     group('completar pago', () {
       final enEspera = ventaFila(estado: 'En espera');
 
       testWidgets('envía el faltante con monto declarado', (tester) async {
-        Comprobantes.elegir = () async => ArchivoComprobante(
-          nombre: 'faltante.png',
-          bytes: Uint8List.fromList([
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, //
-          ]),
-        );
+        Comprobantes.elegir = () async =>
+            ArchivoComprobante(nombre: 'faltante.png', bytes: pngComprobante());
         backend.rutas['POST /uploads'] = (_) =>
             respuesta({'url': _url, 'publicId': 'c2'}, 201);
         backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(enEspera);
@@ -488,6 +518,7 @@ void main() {
         expect(tester.widget<ElevatedButton>(enviar).onPressed, isNull);
 
         await _tocar(tester, find.text('Nequi'));
+        await comprobarCopiaBreB(tester, '310 555 1234');
         await _tocar(
           tester,
           find.text('Toca para adjuntar tu comprobante de pago'),

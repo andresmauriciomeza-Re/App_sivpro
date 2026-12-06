@@ -42,7 +42,8 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
 
   /// Cantidad de cada bebida (adición); se comparte con "Bebidas".
   final AdicionesElegidas _elegidas = AdicionesElegidas();
-  List<ProductoCatalogo> _bebidas = const [];
+  final _catalogoBebidas = ValueNotifier<List<ProductoCatalogo>>(const []);
+  List<ProductoCatalogo> get _bebidas => _catalogoBebidas.value;
   bool _cargandoBebidas = false;
   String? _errorBebidas;
 
@@ -57,6 +58,9 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     final actualizado = productos
         .where((p) => p.id == _producto.id)
         .firstOrNull;
+    final bebidas = actualizado?.conAdiciones == true
+        ? bebidasDe(productos)
+        : const <ProductoCatalogo>[];
     setState(() {
       _retirado = actualizado == null;
       if (actualizado != null) {
@@ -65,11 +69,12 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
         final indice = _producto.tamanos.indexWhere(
           (t) => t.nombre == nombreTamano,
         );
-        _tamanoSeleccionado = indice < 0 ? _tamanoInicial() : indice;
+        _seleccionarTamano(indice < 0 ? _tamanoInicial() : indice);
       }
-      _bebidas = bebidasDe(productos);
       _errorBebidas = null;
     });
+    _catalogoBebidas.value = bebidas;
+    _elegidas.ajustarAlCatalogo(bebidas);
   }
 
   @override
@@ -85,6 +90,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
       {'productos', 'categorias-productos'},
       _actualizarCatalogo,
       ocupada: () => _cargandoBebidas,
+      aunqueCubierta: true,
     );
   }
 
@@ -92,6 +98,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
 
   @override
   void dispose() {
+    _catalogoBebidas.dispose();
     _elegidas.dispose();
     super.dispose();
   }
@@ -112,7 +119,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
       final productos = await CatalogoRepository.instance.productos();
       if (!mounted) return;
       setState(() {
-        _bebidas = bebidasDe(productos);
+        _catalogoBebidas.value = bebidasDe(productos);
         _cargandoBebidas = false;
       });
     } on ApiException catch (error) {
@@ -173,14 +180,12 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     ).mostrarMensaje(mensaje, tipo: TipoMensaje.error, sobreBarraPanel: false);
   }
 
-  void _elegirTamano(int i) {
-    setState(() {
-      _tamanoSeleccionado = i;
-      final maximo = _maximo;
-      if (maximo != null && maximo > 0 && _cantidad > maximo) {
-        _cantidad = maximo;
-      }
-    });
+  void _seleccionarTamano(int indice) {
+    _tamanoSeleccionado = indice;
+    final maximo = _maximo;
+    if (maximo != null && maximo > 0 && _cantidad > maximo) {
+      _cantidad = maximo;
+    }
   }
 
   String get _textoBoton {
@@ -385,7 +390,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
                             detalle: _detalleTamano(item.tamanos[i]),
                             seleccionado: _tamanoSeleccionado == i,
                             habilitado: !item.tamanos[i].agotado,
-                            onTap: () => _elegirTamano(i),
+                            onTap: () => setState(() => _seleccionarTamano(i)),
                           ),
                         ),
                     ],
@@ -607,7 +612,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
       context,
       MaterialPageRoute(
         builder: (_) => BebidasScreen(
-          bebidas: _bebidas,
+          bebidas: _catalogoBebidas,
           elegidas: _elegidas,
           nombreProducto: _producto.nombre,
         ),

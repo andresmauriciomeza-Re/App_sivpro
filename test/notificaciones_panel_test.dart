@@ -709,7 +709,7 @@ void main() {
       );
     });
 
-    testWidgets('tocar sin permiso: solo la marca leída y avisa', (
+    testWidgets('retira el aviso cuando desaparece el permiso de Ventas', (
       tester,
     ) async {
       await entrar('Empleado', _ventasEInsumos);
@@ -722,10 +722,8 @@ void main() {
       });
       await AuthService.instance.refrescarPerfil();
       await montar(tester, const NotificacionesScreen());
-      await tester.tap(find.text('Nueva venta por verificar'));
-      await tester.pumpAndSettle();
       expect(_local.conteoNoLeidas.value, 0);
-      expect(find.text('No tienes acceso a ese módulo.'), findsOneWidget);
+      expect(find.text('Nueva venta por verificar'), findsNothing);
       expect(find.byType(NotificacionesScreen), findsOneWidget);
     });
 

@@ -1,21 +1,106 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../config/api_config.dart';
+import '../../shared/mensaje_app.dart';
 import '../../theme/paleta_app.dart';
 import '../services/comprobantes.dart';
 
 const Color _splashRojo = Color(0xE6C32828);
 const Color _fondoClaro = Color(0xFFFCF7F5);
 
-/// Cuentas de la pizzería a las que el cliente transfiere.
+typedef CuentaPago = ({
+  String llave,
+  String cuenta,
+  String titular,
+  Uri? qr,
+  bool ejemplo,
+});
+
+/// Una opción se habilita al configurar todos sus datos oficiales.
 abstract final class CuentasPago {
   static const List<String> metodos = ['Nequi', 'Bancolombia'];
+  static const noDisponible = 'Transferencia no disponible por el momento.';
 
-  static String numero(String metodo) =>
-      metodo == 'Bancolombia' ? '000-000000-00' : '300 000 0000';
+  @visibleForTesting
+  static CuentaPago? Function(String)? cuentaParaPruebas;
 
-  static String qr(String metodo) => metodo == 'Bancolombia'
-      ? 'assets/img/Bancolombia.png'
-      : 'assets/img/Nequi.png';
+  static List<String> get habilitados =>
+      metodos.where((metodo) => cuenta(metodo) != null).toList(growable: false);
+
+  static CuentaPago? cuenta(String metodo) {
+    final paraPruebas = cuentaParaPruebas;
+    if (paraPruebas != null) return paraPruebas(metodo);
+    if (kDebugMode &&
+        ApiConfig.esPilotoLocal &&
+        const bool.fromEnvironment('SIVPRO_BREB_EJEMPLOS')) {
+      return cuentaEjemplo(metodo);
+    }
+    final (llave, cuenta, titular, url) = switch (metodo) {
+      'Nequi' => (
+        const String.fromEnvironment('SIVPRO_NEQUI_LLAVE'),
+        const String.fromEnvironment('SIVPRO_NEQUI_CUENTA'),
+        const String.fromEnvironment('SIVPRO_NEQUI_TITULAR'),
+        const String.fromEnvironment('SIVPRO_NEQUI_QR_HTTPS'),
+      ),
+      'Bancolombia' => (
+        const String.fromEnvironment('SIVPRO_BANCOLOMBIA_LLAVE'),
+        const String.fromEnvironment('SIVPRO_BANCOLOMBIA_CUENTA'),
+        const String.fromEnvironment('SIVPRO_BANCOLOMBIA_TITULAR'),
+        const String.fromEnvironment('SIVPRO_BANCOLOMBIA_QR_HTTPS'),
+      ),
+      _ => ('', '', '', ''),
+    };
+    final qr = Uri.tryParse(url);
+    if (llave.isEmpty ||
+        llave != llave.trim() ||
+        !RegExp(r'^[^\x00-\x1f\x7f]+$').hasMatch(llave) ||
+        _esLlaveDeEjemplo(llave) ||
+        qr == null ||
+        qr.scheme != 'https' ||
+        qr.host.isEmpty ||
+        qr.userInfo.isNotEmpty) {
+      return null;
+    }
+    return (
+      llave: llave,
+      cuenta: cuenta.trim(),
+      titular: titular.trim(),
+      qr: qr,
+      ejemplo: false,
+    );
+  }
+
+  static bool _esLlaveDeEjemplo(String llave) {
+    final compacta = llave.replaceAll(RegExp(r'[ -]'), '');
+    return const {
+      '3105551234',
+      '900123456789',
+      '00000000000',
+      '3000000000',
+    }.contains(compacta);
+  }
+
+  /// Datos de TransferPaymentStep.tsx, exclusivos de pruebas y del piloto.
+  @visibleForTesting
+  static CuentaPago? cuentaEjemplo(String metodo) => switch (metodo) {
+    'Nequi' => (
+      llave: '310 555 1234',
+      cuenta: 'Número Nequi: 310 555 1234',
+      titular: 'La Sirena Pizza',
+      qr: null,
+      ejemplo: true,
+    ),
+    'Bancolombia' => (
+      llave: '900 123 456 789',
+      cuenta: 'Cuenta de Ahorros: 690-1234567-89 · NIT: 900.123.456-7',
+      titular: 'La Sirena Pizza SAS',
+      qr: null,
+      ejemplo: true,
+    ),
+    _ => null,
+  };
 }
 
 /// Tarjeta blanca (o de la paleta oscura) de los pasos de pago.
@@ -45,15 +130,41 @@ class TarjetaCuentaDestino extends StatelessWidget {
 
   final String metodo;
 
+  Future<void> _copiar(BuildContext context, String llave) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: llave));
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).mostrarMensaje(
+          'No se pudo copiar la llave Bre-B.',
+          tipo: TipoMensaje.error,
+          sobreBarraPanel: false,
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).mostrarMensaje(
+      'Llave Bre-B copiada.',
+      tipo: TipoMensaje.exito,
+      sobreBarraPanel: false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cuenta = CuentasPago.cuenta(metodo);
+    if (cuenta == null) {
+      return const TarjetaPago(child: Text(CuentasPago.noDisponible));
+    }
+    final qr = cuenta.qr;
     final pal = context.pal;
     return TarjetaPago(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Número de cuenta destino',
+            'Llave Bre-B',
             style: GoogleFonts.poppins(
               fontSize: 12,
               color: pal.texto(Colors.black87),
@@ -71,55 +182,67 @@ class TarjetaCuentaDestino extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  CuentasPago.numero(metodo),
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    letterSpacing: 1,
-                    color: pal.texto(Colors.black),
+                Flexible(
+                  child: Text(
+                    cuenta.llave,
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      letterSpacing: 1,
+                      color: pal.texto(Colors.black),
+                    ),
                   ),
                 ),
-                Icon(Icons.copy, size: 18, color: pal.atenuado(Colors.black45)),
+                IconButton(
+                  tooltip: 'Copiar llave Bre-B',
+                  onPressed: () => _copiar(context, cuenta.llave),
+                  icon: Icon(
+                    Icons.copy,
+                    size: 18,
+                    color: pal.atenuado(Colors.black45),
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          Text(
-            'O escanea el código QR',
-            style: GoogleFonts.poppins(
-              fontSize: 12,
-              color: pal.texto(Colors.black87),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Center(
-            child: Container(
-              width: 180,
-              height: 180,
-              clipBehavior: Clip.antiAlias,
-              // En oscuro el QR queda sobre blanco para escanearlo.
-              decoration: BoxDecoration(
-                color: pal.oscuro ? Colors.white : _fondoClaro,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+          const SizedBox(height: 6),
+          if (cuenta.ejemplo)
+            const Text('Datos de prueba. No hagas transferencias.'),
+          if (cuenta.cuenta.isNotEmpty) Text(cuenta.cuenta),
+          if (cuenta.titular.isNotEmpty) Text(cuenta.titular),
+          if (qr != null) ...[
+            const SizedBox(height: 18),
+            Text(
+              'O escanea el código QR',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: pal.texto(Colors.black87),
+                fontWeight: FontWeight.w600,
               ),
-              child: Image.asset(
-                CuentasPago.qr(metodo),
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  color: const Color(0xFFF2F2F2),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.qr_code_2,
-                    size: 64,
-                    color: Colors.grey,
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 180,
+                height: 180,
+                clipBehavior: Clip.antiAlias,
+                // En oscuro el QR queda sobre blanco para escanearlo.
+                decoration: BoxDecoration(
+                  color: pal.oscuro ? Colors.white : _fondoClaro,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.08),
                   ),
+                ),
+                child: Image.network(
+                  qr.toString(),
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Center(child: Text('QR no disponible.')),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

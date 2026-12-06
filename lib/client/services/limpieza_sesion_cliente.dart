@@ -3,6 +3,7 @@ import '../../shared/client_notification_service.dart';
 import '../widgets/bottom_nav.dart';
 import 'cart_service.dart';
 import 'catalogo_repository.dart';
+import 'comprobantes.dart';
 import 'pedidos_repository.dart';
 
 bool _registrada = false;
@@ -20,5 +21,6 @@ void registrarLimpiezaCliente() {
     ClientNotificationService.instance.limpiar();
     AppBottomNav.olvidarUltimo();
     CatalogoRepository.instance.limpiar();
+    Comprobantes.limpiarCache();
   });
 }

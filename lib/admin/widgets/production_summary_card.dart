@@ -27,7 +27,6 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
   ProductionSummary? _summary;
   String? _error;
   bool _loading = true;
-  bool _prohibido = false;
 
   @override
   void initState() {
@@ -54,29 +53,26 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
       if (!aceptarRecarga(silenciosa)) return;
       setState(() {
         _summary = summary;
-        _prohibido = false;
         _error = null;
         _loading = false;
       });
     } catch (error) {
       if (!aceptarRecarga(silenciosa)) return;
-      if (error is ApiException && error.statusCode == 403) {
-        setState(() => _prohibido = true);
-        return;
-      }
-      if (silenciosa) return;
       setState(() {
         _loading = false;
-        _error = error is ApiException
-            ? error.message
-            : 'No se pudo cargar el resumen de producción.';
+        _summary = null;
+        _error = switch (error) {
+          ApiException(statusCode: 403) =>
+            'No tienes autorización para consultar las órdenes de producción.',
+          ApiException(:final message) => message,
+          _ => 'No se pudo cargar el resumen de producción.',
+        };
       });
     }
   });
 
   @override
   Widget build(BuildContext context) {
-    if (_prohibido) return const SizedBox.shrink();
     final summary = _summary;
     return Container(
       margin: const EdgeInsets.only(top: 34),
@@ -122,6 +118,15 @@ class _ProductionSummaryCardState extends State<ProductionSummaryCard>
           if (_loading) ...[
             const SizedBox(height: 16),
             const LinearProgressIndicator(minHeight: 2),
+          ],
+          if (!_loading &&
+              summary?.ordenesActivas == 0 &&
+              summary?.completadasHoy == 0) ...[
+            const SizedBox(height: 16),
+            Text(
+              'No hay órdenes activas ni completadas hoy.',
+              style: GoogleFonts.poppins(color: context.pal.secundario(_muted)),
+            ),
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),

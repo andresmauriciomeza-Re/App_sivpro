@@ -359,6 +359,10 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                 radio: 16,
                 sobreBarraPanel: false,
               ),
+              BotonRevocarSesiones(
+                bloqueado: _editando || _guardando,
+                sobreBarraPanel: false,
+              ),
               const SizedBox(height: 20),
 
               if (_editando) ...[

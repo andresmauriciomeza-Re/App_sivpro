@@ -7,6 +7,7 @@ import '../admin/notificaciones/notificaciones_repository.dart';
 import '../admin/services/ventas_repository.dart';
 import '../auth/auth_service.dart';
 import '../auth/permisos.dart';
+import '../network/api_exception.dart';
 
 /// Contador en vivo de ventas con estado "Por verificar".
 ///
@@ -41,6 +42,7 @@ class PendingSalesService with WidgetsBindingObserver {
     if (_iniciado) return;
     _iniciado = true;
     AuthService.instance.addListener(_alCambiarSesion);
+    AuthService.instance.addSessionClearedListener(_detener);
     WidgetsBinding.instance.addObserver(this);
     TiempoReal.instance.cambios.listen((cambio) {
       if (!_activo || (cambio.recurso != null && cambio.recurso != 'ventas')) {
@@ -60,19 +62,29 @@ class PendingSalesService with WidgetsBindingObserver {
     final personal =
         AuthService.instance.isAuthenticated &&
         AuthService.instance.rol != UserRole.cliente;
+    if (personal && !_puedeLeerVentas) invalidarLectura();
     if (personal && !_activo) {
       _activo = true;
       _generacion++;
       _programarTemporizador();
       refrescar();
     } else if (!personal && _activo) {
-      _activo = false;
-      _generacion++;
-      _avisoPendiente = false;
-      _timer?.cancel();
-      _timer = null;
-      count.value = 0;
+      _detener();
     }
+  }
+
+  void _detener() {
+    _activo = false;
+    _generacion++;
+    _avisoPendiente = false;
+    _timer?.cancel();
+    _timer = null;
+    count.value = 0;
+  }
+
+  void invalidarLectura() {
+    count.value = 0;
+    NotificacionesLocal.instance.invalidarVentas();
   }
 
   void _programarTemporizador() {
@@ -104,8 +116,10 @@ class PendingSalesService with WidgetsBindingObserver {
       final ventas = await VentasRepository.instance.listar();
       if (generacion != _generacion || !_activo) return;
       actualizarDesde(ventas);
-    } catch (_) {
-      // Sin red, 401 o 403: se conserva el último valor sin mostrar errores.
+    } on ApiException catch (error) {
+      if (generacion == _generacion && error.statusCode == 403) {
+        invalidarLectura();
+      }
     } finally {
       if (_generacionConsulta == generacion) {
         _generacionConsulta = null;
@@ -120,6 +134,7 @@ class PendingSalesService with WidgetsBindingObserver {
   /// Reutiliza una lista ya cargada por una pantalla para no repetir la llamada.
   /// También alimenta las notificaciones del panel.
   void actualizarDesde(List<Venta> ventas) {
+    if (!_puedeLeerVentas) return;
     unawaited(NotificacionesLocal.instance.desdeVentas(ventas));
     final pendientes = ventas
         .where((venta) => venta.estado == EstadoVenta.porVerificar)

@@ -12,6 +12,7 @@ import '../admin/screens/notificaciones_screen.dart';
 import '../admin/services/insumos_repository.dart';
 import '../auth/auth_service.dart';
 import '../auth/permisos.dart';
+import '../network/api_exception.dart';
 import '../auth/session_manager.dart';
 
 /// Notificaciones LOCALES del teléfono (dueño del plugin).
@@ -74,6 +75,10 @@ class LowStockNotificationService
     NotificacionesLocal.barra = this;
     if (_plataformaSoportada) _lanzamiento = _revisarLanzamiento();
     AuthService.instance.addListener(_alCambiarSesion);
+    AuthService.instance.addSessionClearedListener(() {
+      _activo = false;
+      _detener();
+    });
     WidgetsBinding.instance.addObserver(this);
     TiempoReal.instance.cambios.listen((cambio) {
       if (!_activo || (cambio.recurso != null && cambio.recurso != 'insumos')) {
@@ -291,9 +296,10 @@ class LowStockNotificationService
       final insumos = await InsumosRepository.instance.listar(estado: true);
       if (generacion != _generacion || !_activo) return;
       await NotificacionesLocal.instance.desdeInsumos(insumos);
-    } catch (_) {
-      // Sin red, 401 o 403: no se avisa ni se muestra nada. El 401 de sesión
-      // ya lo maneja el cliente HTTP.
+    } on ApiException catch (error) {
+      if (generacion == _generacion && error.statusCode == 403) {
+        NotificacionesLocal.instance.invalidarInsumos();
+      }
     } finally {
       if (_generacionConsulta == generacion) {
         _generacionConsulta = null;

@@ -41,7 +41,27 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/img/
+    - assets/img/Coca-Cola.png
+    - assets/img/fondo_autenticacion.png
+    - assets/img/fondo_splash_blanc4.jpg
+    - assets/img/google_g.png
+    - assets/img/icono_logo.png
+    - assets/img/lasaña_carne.png
+    - assets/img/lasaña_mixta.png
+    - assets/img/lasaña_pollo.png
+    - assets/img/logo_blanc7.png
+    - assets/img/Pepsi.png
+    - assets/img/pizza1.jpg
+    - assets/img/pizza_carnes.png
+    - assets/img/pizza_cañon.png
+    - assets/img/pizza_hawaii.png
+    - assets/img/pizza_jamon_queso.png
+    - assets/img/pizza_maicitos.png
+    - assets/img/pizza_peperoni.png
+    - assets/img/pizza_pollo.png
+    - assets/img/pizza_tocineta.png
+    - assets/img/Premio.png
+    - assets/img/Quatro.png
 
 flutter_native_splash:
   color: "#FFFFFF"

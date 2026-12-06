@@ -228,6 +228,124 @@ void main() {
     }
   }
 
+  testWidgets(
+    'Administrador con Compra Ver abre el listado y detalle de solo consulta',
+    (tester) async {
+      backend.loginComo(
+        'Administrador',
+        permisos: [
+          for (final nombre in ['Compra', 'Insumos', 'Proveedores'])
+            {
+              'modulo': 'Compras',
+              'nombre': nombre,
+              'privilegios': ['Ver'],
+            },
+        ],
+      );
+      await AuthService.instance.login('ana@correo.com', 'Clave1234');
+      backend.rutas['GET /compras'] = (_) => respuesta([_compras.first]);
+      backend.rutas['GET /compras/1'] = (_) => respuesta({
+        'compra': {..._compras.first, 'n_factura': 'FACTURA-DETALLE'},
+      });
+
+      await montar(tester, const PurchasesScreen(), alto: 2000);
+      expect(find.byTooltip('Abrir Gestión Compras'), findsOneWidget);
+      expect(find.byTooltip('Abrir Insumos'), findsOneWidget);
+      expect(find.byTooltip('Abrir Proveedores'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Abrir Gestión Compras'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PurchaseManagementScreen), findsOneWidget);
+      expect(find.text('1 compras registradas'), findsOneWidget);
+      expect(backend.a('GET /compras'), hasLength(1));
+      expect(backend.a('GET /insumos'), isEmpty);
+      expect(backend.a('GET /proveedores'), isEmpty);
+
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle de Compra'), findsOneWidget);
+      expect(find.text('FACTURA-DETALLE'), findsOneWidget);
+      expect(find.text('Anular compra'), findsNothing);
+      expect(backend.a('GET /compras/1'), hasLength(1));
+    },
+  );
+
+  testWidgets('Gestión Compras distingue un error de un listado vacío', (
+    tester,
+  ) async {
+    backend.loginComo(
+      'Administrador',
+      permisos: [
+        {
+          'modulo': 'Compras',
+          'nombre': 'Compra',
+          'privilegios': ['Ver'],
+        },
+      ],
+    );
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
+    backend.rutas['GET /compras'] = (_) =>
+        errorBackend(503, 'El servicio no está disponible.');
+    await montar(tester, const PurchaseManagementScreen());
+    expect(find.text('El servicio no está disponible.'), findsOneWidget);
+    expect(find.text('No se encontraron compras'), findsNothing);
+
+    backend.rutas['GET /compras'] = (_) => respuesta(<Object>[]);
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    expect(find.text('No se encontraron compras'), findsOneWidget);
+    expect(find.text('El servicio no está disponible.'), findsNothing);
+    expect(backend.a('GET /compras'), hasLength(2));
+  });
+
+  testWidgets('Gestión Compras se oculta sin Ver incluso para Administrador', (
+    tester,
+  ) async {
+    backend.loginComo(
+      'Administrador',
+      permisos: [
+        {
+          'modulo': 'Compras',
+          'nombre': 'Compra',
+          'privilegios': ['Editar'],
+        },
+        for (final nombre in ['Insumos', 'Proveedores'])
+          {
+            'modulo': 'Compras',
+            'nombre': nombre,
+            'privilegios': ['Ver'],
+          },
+      ],
+    );
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
+    await montar(tester, const PurchasesScreen(), alto: 2000);
+    expect(find.byTooltip('Abrir Gestión Compras'), findsNothing);
+    expect(find.byTooltip('Abrir Insumos'), findsOneWidget);
+    expect(find.byTooltip('Abrir Proveedores'), findsOneWidget);
+    expect(backend.a('GET /compras'), isEmpty);
+  });
+
+  testWidgets('Empleado sin permisos de Compras conserva su menú', (
+    tester,
+  ) async {
+    backend.loginComo(
+      'Empleado',
+      permisos: [
+        {
+          'modulo': 'Ventas',
+          'nombre': 'Clientes',
+          'privilegios': ['Ver'],
+        },
+      ],
+    );
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
+    await montar(tester, adminHomeScreen());
+    expect(find.text('Ventas'), findsWidgets);
+    expect(find.text('Compras'), findsNothing);
+    expect(find.byTooltip('Abrir Gestión Compras'), findsNothing);
+    expect(backend.a('GET /compras'), isEmpty);
+  });
+
   for (final oscuro in [false, true]) {
     testWidgets('Clientes: ojo de Compras, filtros y detalle, oscuro=$oscuro', (
       tester,

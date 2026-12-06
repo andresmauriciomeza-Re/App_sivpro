@@ -11,22 +11,26 @@
       ]
     },
     {
-      "name": "Local - emulador",
+      "name": "Piloto local - emulador",
       "type": "dart",
       "request": "launch",
       "program": "lib/main.dart",
       "toolArgs": [
-        "--dart-define=API_BASE_URL=http://10.0.2.2:3000/api",
+        "--dart-define=API_BASE_URL=http://10.0.2.2:3001/api",
+        "--dart-define=SIVPRO_PILOT_HEADER=personal-374",
+        "--dart-define=SIVPRO_BREB_EJEMPLOS=true",
         "--dart-define=GOOGLE_SIGN_IN_ENABLED=true"
       ]
     },
     {
-      "name": "Local - celular físico",
+      "name": "Piloto local - celular por USB (adb reverse)",
       "type": "dart",
       "request": "launch",
       "program": "lib/main.dart",
       "toolArgs": [
-        "--dart-define=API_BASE_URL=http://CAMBIAR_IP_DEL_PC:3000/api",
+        "--dart-define=API_BASE_URL=http://127.0.0.1:3001/api",
+        "--dart-define=SIVPRO_PILOT_HEADER=personal-374",
+        "--dart-define=SIVPRO_BREB_EJEMPLOS=true",
         "--dart-define=GOOGLE_SIGN_IN_ENABLED=true"
       ]
     }
