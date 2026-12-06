@@ -44,8 +44,28 @@ class ApiClient {
     return _send('GET', path, auth: auth);
   }
 
-  Future<dynamic> post(String path, {Object? body, bool auth = true}) {
-    return _send('POST', path, body: body, auth: auth);
+  Future<dynamic> post(
+    String path, {
+    Object? body,
+    bool auth = true,
+    bool soloCodigosDeSesion = false,
+  }) {
+    return _send(
+      'POST',
+      path,
+      body: body,
+      auth: auth,
+      soloCodigosDeSesion: soloCodigosDeSesion,
+    );
+  }
+
+  Future<dynamic> postConFirebase(String path, String firebaseIdToken) {
+    return _send('POST', path, auth: false, bearerExplicito: firebaseIdToken);
+  }
+
+  /// Valida el JWT recién emitido antes de incorporarlo a la sesión activa.
+  Future<dynamic> getConJwtProvisional(String path, String tokenSivpro) {
+    return _send('GET', path, auth: false, bearerExplicito: tokenSivpro);
   }
 
   Future<dynamic> put(String path, {Object? body, bool auth = true}) {
@@ -61,6 +81,8 @@ class ApiClient {
     String path, {
     Object? body,
     bool auth = true,
+    String? bearerExplicito,
+    bool soloCodigosDeSesion = false,
   }) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}$path');
     final headers = <String, String>{'Accept': 'application/json'};
@@ -68,12 +90,23 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    final sentToken = _agregarToken(headers, auth);
-    final request = http.Request(method, uri)..headers.addAll(headers);
+    final tokenSesion = _agregarToken(headers, auth);
+    if (bearerExplicito != null) {
+      headers['Authorization'] = 'Bearer $bearerExplicito';
+    }
+    final request = http.Request(method, uri)
+      ..followRedirects = bearerExplicito == null && !soloCodigosDeSesion
+      ..headers.addAll(headers);
     if (body != null) {
       request.body = jsonEncode(body);
     }
-    return _enviar(request, path, sentToken, ApiConfig.timeout);
+    return _enviar(
+      request,
+      path,
+      tokenSesion,
+      ApiConfig.timeout,
+      soloCodigosDeSesion: soloCodigosDeSesion,
+    );
   }
 
   /// Sube un archivo como `multipart/form-data` (siempre con token). El
@@ -93,7 +126,7 @@ class ApiClient {
       'Accept': 'application/json',
       'Content-Type': 'multipart/form-data; boundary=$limite',
     };
-    final sentToken = _agregarToken(headers, true);
+    final tokenSesion = _agregarToken(headers, true);
     // Nombre seguro para la cabecera (sin comillas ni caracteres raros).
     final nombre = nombreArchivo.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     final cuerpo = BytesBuilder()
@@ -116,27 +149,27 @@ class ApiClient {
     final request = http.Request('POST', uri)
       ..headers.addAll(headers)
       ..bodyBytes = cuerpo.takeBytes();
-    return _enviar(request, path, sentToken, tiempoSubida);
+    return _enviar(request, path, tokenSesion, tiempoSubida);
   }
 
   /// Las subidas pesan más (hasta 5 MB): esperan más que el resto.
   static const Duration tiempoSubida = Duration(seconds: 60);
 
-  bool _agregarToken(Map<String, String> headers, bool auth) {
+  String? _agregarToken(Map<String, String> headers, bool auth) {
+    if (!auth) return null;
     final token = tokenProvider?.call();
-    final sentToken = auth && token != null && token.isNotEmpty;
-    if (sentToken) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-    return sentToken;
+    if (token == null || token.isEmpty) return null;
+    headers['Authorization'] = 'Bearer $token';
+    return token;
   }
 
   Future<dynamic> _enviar(
     http.BaseRequest request,
     String path,
-    bool sentToken,
-    Duration tiempo,
-  ) async {
+    String? tokenSesion,
+    Duration tiempo, {
+    bool soloCodigosDeSesion = false,
+  }) async {
     http.Response response;
     try {
       // Un solo límite para el envío y la lectura del cuerpo. Sin reintentos.
@@ -164,9 +197,13 @@ class ApiClient {
     }
 
     final error = _buildError(response.statusCode, data, path: path);
-    // Solo una petición que llevaba token puede cerrar la sesión: el 401 de
-    // /auth/login (sin token) únicamente se muestra como error.
-    if (sentToken && path != '/auth/login' && error.isSessionExpired) {
+    // Un Bearer explícito no representa la sesión activa. En las operaciones
+    // con Google, un 401 puede referirse también a la credencial de Firebase.
+    if (tokenSesion != null &&
+        tokenSesion == tokenProvider?.call() &&
+        path != '/auth/login' &&
+        error.isSessionExpired &&
+        (!soloCodigosDeSesion || error.hasSessionCode)) {
       await onSessionExpired?.call(error);
     }
     throw error;
