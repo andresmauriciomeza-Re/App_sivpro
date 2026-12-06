@@ -56,8 +56,17 @@ class _ClientManagementScreenState extends State<_ClientManagementScreen>
             _error = null;
           });
         } catch (error) {
-          if (silenciosa) return;
           if (!mounted) return;
+          if (error is ApiException && error.statusCode == 403) {
+            setState(() {
+              _clients = const [];
+              _loading = false;
+              _error = error.message;
+            });
+
+            return;
+          }
+          if (silenciosa) return;
           final message = error is ApiException
               ? error.message
               : 'No se pudieron cargar los clientes.';
@@ -695,19 +704,29 @@ class _ClientDetailScreenState extends State<_ClientDetailScreen>
   @override
   void initState() {
     super.initState();
-    escucharCambios({'clientes', 'usuarios', 'ventas'}, _recargarCliente);
+    escucharCambios(
+      {'clientes', 'usuarios', 'ventas'},
+      _recargarCliente,
+      aunqueCubierta: true,
+    );
   }
 
   Future<void> _recargarCliente() async {
-    final clientes = await ClientsRepository.instance.listar();
-    final actualizado = clientes.where((c) => c.id == client.id).firstOrNull;
-    if (actualizado != null && aceptarRecarga(true)) {
-      setState(() => client = actualizado);
+    try {
+      final clientes = await ClientsRepository.instance.listar();
+      final actualizado = clientes.where((c) => c.id == client.id).firstOrNull;
+      if (actualizado != null && aceptarRecarga(true)) {
+        setState(() => client = actualizado);
+      }
+    } on ApiException catch (error) {
+      retirarContenidoDenegado(error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(

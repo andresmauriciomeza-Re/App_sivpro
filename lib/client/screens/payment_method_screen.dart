@@ -50,6 +50,7 @@ class _PagoState extends State<_Pago> {
   int? _hora;
 
   void _elegirMetodo(String metodo) {
+    if (CuentasPago.cuenta(metodo) == null) return;
     if (_comprobante != null && _metodoComprobante != metodo) {
       _comprobante = null;
       _metodoComprobante = null;
@@ -215,47 +216,52 @@ class _PagoState extends State<_Pago> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Column(
                 children: [
-                  _PaymentOption(
-                    nombre: 'Nequi',
-                    seleccionado: _metodoSeleccionado == 'Nequi',
-                    onTap: () => _elegirMetodo('Nequi'),
-                    icono: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'N',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                  if (CuentasPago.habilitados.isEmpty)
+                    const Text(CuentasPago.noDisponible),
+                  if (CuentasPago.cuenta('Nequi') != null)
+                    _PaymentOption(
+                      nombre: 'Nequi',
+                      seleccionado: _metodoSeleccionado == 'Nequi',
+                      onTap: () => _elegirMetodo('Nequi'),
+                      icono: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'N',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  _PaymentOption(
-                    nombre: 'Bancolombia',
-                    seleccionado: _metodoSeleccionado == 'Bancolombia',
-                    onTap: () => _elegirMetodo('Bancolombia'),
-                    icono: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFCC00),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.account_balance,
-                        color: Colors.black,
-                        size: 18,
+                  if (CuentasPago.habilitados.length == 2)
+                    const SizedBox(height: 12),
+                  if (CuentasPago.cuenta('Bancolombia') != null)
+                    _PaymentOption(
+                      nombre: 'Bancolombia',
+                      seleccionado: _metodoSeleccionado == 'Bancolombia',
+                      onTap: () => _elegirMetodo('Bancolombia'),
+                      icono: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFCC00),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.account_balance,
+                          color: Colors.black,
+                          size: 18,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

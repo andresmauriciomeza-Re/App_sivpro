@@ -52,8 +52,16 @@ class _PurchaseManagementScreenState extends State<PurchaseManagementScreen>
             _error = null;
           });
         } catch (error) {
-          if (silenciosa) return;
           if (!mounted) return;
+          if (error is ApiException && error.statusCode == 403) {
+            setState(() {
+              _purchases = const [];
+              _loading = false;
+              _error = error.message;
+            });
+            return;
+          }
+          if (silenciosa) return;
           final message = error is ApiException
               ? error.message
               : 'No se pudieron cargar las compras.';
@@ -472,6 +480,7 @@ class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen>
       });
       widget.onUpdated(fresh);
     } catch (error) {
+      if (retirarContenidoDenegado(error)) return;
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -501,6 +510,8 @@ class _PurchaseDetailScreenState extends State<_PurchaseDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final purchase = _purchase;
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,

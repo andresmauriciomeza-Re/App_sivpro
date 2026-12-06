@@ -83,12 +83,13 @@ class PedidosRepository extends ChangeNotifier {
   List<Pedido>? _pedidos;
   DateTime? _cargadoEn;
   Future<List<Pedido>>? _cargando;
+  int _generacionSesion = 0;
 
   /// Última lista cargada (null si aún no se pidió).
   List<Pedido>? get pedidos => _pedidos;
 
   /// `GET /ventas/mias` (más recientes primero). Usa la caché corta salvo
-  /// con [recargar]; nunca hay dos consultas en paralelo.
+  /// con [recargar]; las consultas de una misma sesión se comparten.
   Future<List<Pedido>> listar({bool recargar = false}) {
     final guardados = _pedidos;
     final cargadoEn = _cargadoEn;
@@ -98,11 +99,25 @@ class PedidosRepository extends ChangeNotifier {
         reloj().difference(cargadoEn) < vigencia) {
       return Future.value(guardados);
     }
-    return _cargando ??= _cargar().whenComplete(() => _cargando = null);
+    final generacion = _generacionSesion;
+    return _cargando ??= _cargar(generacion).whenComplete(() {
+      if (_generacionSesion == generacion) _cargando = null;
+    });
   }
 
-  Future<List<Pedido>> _cargar() async {
-    final data = await ApiClient.instance.get('/ventas/mias');
+  Future<List<Pedido>> _cargar(int generacion) async {
+    final dynamic data;
+    try {
+      data = await ApiClient.instance.get('/ventas/mias');
+    } on ApiException catch (error) {
+      if (_generacionSesion == generacion && error.statusCode == 403) limpiar();
+      rethrow;
+    }
+    if (_generacionSesion != generacion) {
+      throw const ApiException(
+        'Tu sesión cambió. Vuelve a consultar tus pedidos.',
+      );
+    }
     final pedidos = <Pedido>[
       if (data is List)
         for (final fila in data)
@@ -169,6 +184,8 @@ class PedidosRepository extends ChangeNotifier {
 
   /// Se olvida al terminar la sesión.
   void limpiar() {
+    _generacionSesion++;
+    _cargando = null;
     _pedidos = null;
     _cargadoEn = null;
     notifyListeners();

@@ -9,7 +9,12 @@ class IndicatorsScreen extends StatelessWidget {
   const IndicatorsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AuthService.instance,
+    builder: _conPermisos,
+  );
+
+  Widget _conPermisos(BuildContext context, Widget? _) {
     return Scaffold(
       backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
@@ -23,7 +28,13 @@ class IndicatorsScreen extends StatelessWidget {
                   onBack: () => Navigator.of(context).pop(),
                   initials: currentUserInitials(),
                 ),
-                child: const _IndicadoresContenido(titulo: 'Indicadores'),
+                child: _IndicadoresContenido(
+                  key: ValueKey((
+                    Permisos.ventas,
+                    Permisos.produccionNoConformes,
+                  )),
+                  titulo: 'Indicadores',
+                ),
               ),
             ),
             const ModuleBottomNav(selected: 0),
@@ -39,6 +50,7 @@ class IndicatorsScreen extends StatelessWidget {
 /// pantalla de Indicadores y el Inicio del Empleado.
 class _IndicadoresContenido extends StatefulWidget {
   const _IndicadoresContenido({
+    super.key,
     required this.titulo,
     this.pie = const [],
     this.enInicio = false,
@@ -127,8 +139,13 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
       });
     } catch (error) {
       if (!aceptarRecarga(silenciosa)) return;
-      if (widget.enInicio && error is ApiException && error.statusCode == 403) {
-        setState(() => _ventasProhibidas = true);
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() {
+          _ventas = null;
+          _ventasProhibidas = true;
+          _ventasLoading = false;
+          _ventasError = _sinPermiso;
+        });
         return;
       }
       if (silenciosa) return;
@@ -169,8 +186,13 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
       });
     } catch (error) {
       if (!aceptarRecarga(silenciosa)) return;
-      if (widget.enInicio && error is ApiException && error.statusCode == 403) {
-        setState(() => _noConformesProhibidos = true);
+      if (error is ApiException && error.statusCode == 403) {
+        setState(() {
+          _noConformes = null;
+          _noConformesProhibidos = true;
+          _noConformesLoading = false;
+          _noConformesError = _sinPermiso;
+        });
         return;
       }
       if (silenciosa) return;
@@ -191,11 +213,15 @@ class _IndicadoresContenidoState extends State<_IndicadoresContenido>
   Widget build(BuildContext context) {
     final completadas = ventasCompletadas(_ventas ?? const []);
     final delMes = ventasDelMes(completadas, _year, _month);
+    final mostrarTodas =
+        !widget.enInicio && AuthService.instance.rol != UserRole.empleado;
     final mostrarVentas =
-        !widget.enInicio || (Permisos.ventas && !_ventasProhibidas);
+        mostrarTodas ||
+        (Permisos.ventas && (!widget.enInicio || !_ventasProhibidas));
     final mostrarNoConformes =
-        !widget.enInicio ||
-        (Permisos.produccionNoConformes && !_noConformesProhibidos);
+        mostrarTodas ||
+        (Permisos.produccionNoConformes &&
+            (!widget.enInicio || !_noConformesProhibidos));
 
     final secciones = <(String, Widget)>[
       if (mostrarVentas) ...[

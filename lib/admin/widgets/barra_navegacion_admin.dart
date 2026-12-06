@@ -35,7 +35,10 @@ class ItemBarraAdmin {
 
 /// Ítems de la barra según los módulos del usuario: Inicio y Mi Perfil
 /// siempre; Compras, Producción y Ventas solo si tiene ese módulo.
-List<ItemBarraAdmin> itemsBarraAdmin(List<ModuloMovil> modulos) => [
+List<ItemBarraAdmin> itemsBarraAdmin(
+  List<ModuloMovil> modulos, {
+  bool mostrarContadorVentas = true,
+}) => [
   const ItemBarraAdmin(
     id: 0,
     icono: Icons.home_outlined,
@@ -62,7 +65,9 @@ List<ItemBarraAdmin> itemsBarraAdmin(List<ModuloMovil> modulos) => [
       icono: Icons.receipt_long_outlined,
       iconoActivo: Icons.receipt_long,
       etiqueta: 'Ventas',
-      contador: PendingSalesService.instance.count,
+      contador: mostrarContadorVentas
+          ? PendingSalesService.instance.count
+          : null,
     ),
   const ItemBarraAdmin(
     id: 4,

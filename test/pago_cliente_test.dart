@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +12,7 @@ import 'package:sivpro_app/client/screens/receipt_sent_screen.dart';
 import 'package:sivpro_app/client/services/cart_service.dart';
 import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/comprobantes.dart';
+import 'package:sivpro_app/client/widgets/pago_transferencia.dart';
 import 'package:sivpro_app/client/services/horario_local.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
@@ -27,10 +28,13 @@ const _urlComprobante = 'https://res.cloudinary.com/demo/comprobantes/c1.png';
 /// 3:00 p. m. en Bogotá (UTC-5) de un jueves.
 final _tresDeLaTarde = DateTime.utc(2026, 11, 26, 20);
 
-Uint8List _png([int relleno = 3]) => Uint8List.fromList([
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
-  for (var i = 0; i < relleno; i++) i % 256,
-]);
+Uint8List _png([int? longitud]) {
+  final png = pngComprobante();
+  if (longitud == null) return png;
+  return Uint8List(longitud)
+    ..setRange(0, png.length - 12, png)
+    ..setRange(longitud - 12, longitud, png, png.length - 12);
+}
 
 Uint8List _conFirma(String firma, [int relleno = 3]) =>
     Uint8List.fromList([...firma.codeUnits, ...List.filled(relleno, 0)]);
@@ -137,6 +141,8 @@ void main() {
   });
   setUp(() {
     backend = BackendFalso();
+    CuentasPago.cuentaParaPruebas = CuentasPago.cuentaEjemplo;
+    addTearDown(() => CuentasPago.cuentaParaPruebas = null);
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     backend.rutas['GET /ventas/mias'] = (_) => respuesta([]);
     backend.rutas['POST /uploads'] = (_) =>
@@ -149,6 +155,15 @@ void main() {
         ArchivoComprobante(nombre: 'comprobante.png', bytes: _png());
   });
   tearDown(() => HorarioLocal.reloj = DateTime.now);
+
+  testWidgets('el pago inicial copia la llave Bre-B de Bancolombia', (
+    tester,
+  ) async {
+    _llenarCarrito();
+    await _montar(tester);
+    await _tocar(tester, find.text('Bancolombia'));
+    await comprobarCopiaBreB(tester, '900 123 456 789');
+  });
 
   group('cuerpo de POST /ventas', () {
     test('adiciones como líneas propias sin tamaño y duplicados '
@@ -272,16 +287,48 @@ void main() {
       );
       expect(Comprobantes.tipoDe(_conFirma('%PDF-1.7')), 'application/pdf');
       expect(Comprobantes.validar(archivo(_png())), isNull);
+      final pdf = _conFirma(
+        '%PDF-1.7\n1 0 obj\nendobj\nstartxref\n9\n%%EOF\n',
+        0,
+      );
+      expect(Comprobantes.validar(archivo(pdf)), isNull);
+      final jpg = Uint8List.fromList([
+        0xff,
+        0xd8,
+        0xff,
+        0xe0,
+        0,
+        0,
+        0,
+        0xff,
+        0xda,
+        0,
+        0,
+        0,
+        0xff,
+        0xd9,
+      ]);
+      expect(Comprobantes.validar(archivo(jpg)), isNull);
+      final webp = _conFirma('RIFF\x0e\x00\x00\x00WEBPVP8L\x02\x00\x00\x00', 2);
+      expect(Comprobantes.validar(archivo(webp)), isNull);
+      for (final bytes in [_png(), jpg, webp, pdf]) {
+        expect(
+          Comprobantes.validar(
+            archivo(Uint8List.sublistView(bytes, 0, bytes.length ~/ 2)),
+          ),
+          isNotNull,
+        );
+      }
       expect(
         Comprobantes.validar(archivo(_conFirma('GIF89a'))),
         'Usa una imagen JPG, PNG o WEBP, o un PDF.',
       );
       expect(
-        Comprobantes.validar(archivo(_png(Comprobantes.maximoBytes))),
+        Comprobantes.validar(archivo(_png(Comprobantes.maximoBytes + 1))),
         'El archivo supera el máximo de 5 MB.',
       );
       expect(
-        Comprobantes.validar(archivo(_png(Comprobantes.maximoBytes - 8))),
+        Comprobantes.validar(archivo(_png(Comprobantes.maximoBytes))),
         isNull,
       );
     });
@@ -290,7 +337,7 @@ void main() {
       'se sube por multipart con carpeta, campo "archivo" y tipo real',
       () async {
         final subido = await Comprobantes.subir(
-          ArchivoComprobante(nombre: 'mi recibo (1).png', bytes: _png(10)),
+          ArchivoComprobante(nombre: 'mi recibo (1).png', bytes: _png()),
         );
         expect(subido.url, _urlComprobante);
         final [peticion] = backend.a('POST /uploads');
@@ -302,26 +349,34 @@ void main() {
         expect(partes['carpeta']!.texto, 'comprobantes');
         expect(partes['archivo']!.archivo, 'mi_recibo__1_.png');
         expect(partes['archivo']!.tipo, 'image/png');
-        expect(partes['archivo']!.bytes, _png(10));
+        expect(partes['archivo']!.bytes, _png());
       },
     );
 
-    test('los errores de subida muestran el mensaje del backend', () async {
-      backend.rutas['POST /uploads'] = (_) => errorBackend(
-        415,
-        'El contenido de la imagen no coincide con su tipo.',
-      );
-      await expectLater(
-        Comprobantes.subir(ArchivoComprobante(nombre: 'a.png', bytes: _png())),
-        throwsA(
-          isA<ApiException>().having(
-            (e) => e.message,
-            'message',
-            'El contenido de la imagen no coincide con su tipo.',
-          ),
-        ),
-      );
-    });
+    test(
+      'los errores de subida conservan estado y mensaje del backend',
+      () async {
+        for (final (estado, mensaje) in [
+          (400, 'El campo "archivo" es obligatorio.'),
+          (413, 'El archivo supera el máximo permitido de 5 MB.'),
+          (415, 'El contenido de la imagen no coincide con su tipo.'),
+          (502, 'No se pudo subir el archivo a Cloudinary.'),
+        ]) {
+          backend.rutas['POST /uploads'] = (_) => errorBackend(estado, mensaje);
+          await expectLater(
+            Comprobantes.subir(
+              ArchivoComprobante(nombre: 'a.png', bytes: _png()),
+            ),
+            throwsA(
+              isA<ApiException>()
+                  .having((e) => e.statusCode, 'estado', estado)
+                  .having((e) => e.message, 'mensaje', mensaje),
+            ),
+          );
+        }
+        expect(backend.a('POST /uploads'), hasLength(4));
+      },
+    );
   });
 
   group('pantalla de pago', () {
@@ -543,17 +598,12 @@ void main() {
           Theme.of(tester.element(find.text('Confirmar pedido'))).brightness,
           oscuro ? Brightness.dark : Brightness.light,
         );
-        // El QR siempre sobre blanco en oscuro.
-        final qr = tester.widget<Container>(
-          find
-              .ancestor(
-                of: find.byType(Image),
-                matching: find.byType(Container),
-              )
-              .first,
+        // El piloto usa la llave de ejemplo sin renderizar un QR de pago.
+        expect(find.byType(Image), findsNothing);
+        expect(
+          find.text('Datos de prueba. No hagas transferencias.'),
+          findsOneWidget,
         );
-        final fondo = (qr.decoration! as BoxDecoration).color;
-        expect(fondo, oscuro ? Colors.white : const Color(0xFFFCF7F5));
         expect(tester.takeException(), isNull);
       });
     }

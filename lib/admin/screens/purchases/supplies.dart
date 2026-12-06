@@ -49,8 +49,16 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
             _error = null;
           });
         } catch (error) {
-          if (silenciosa) return;
           if (!mounted) return;
+          if (error is ApiException && error.statusCode == 403) {
+            setState(() {
+              _supplies = const [];
+              _loading = false;
+              _error = error.message;
+            });
+            return;
+          }
+          if (silenciosa) return;
           final message = error is ApiException
               ? error.message
               : 'No se pudieron cargar los insumos.';
@@ -726,6 +734,7 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
         _loading = false;
       });
     } catch (error) {
+      if (retirarContenidoDenegado(error)) return;
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -739,6 +748,8 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final s = _supply;
     final level = _SupplyLevel.of(s);
     final unidad = s.unidadMedida;

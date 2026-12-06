@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:sivpro_app/admin/screens/purchases_screen.dart';
 import 'package:sivpro_app/admin/services/indicators_service.dart';
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/shared/tiempo_real.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
@@ -210,6 +211,114 @@ void main() {
     final selectores = tester.getBottomLeft(find.text('${_hoy.year}')).dy;
     final productos = tester.getTopLeft(find.text('Productos más vendidos')).dy;
     expect(productos - selectores, lessThan(80));
+  });
+
+  final noConformes = _ver('Producción', 'Producto No Conforme');
+  final registroNoConforme = {
+    'fecha_registro': '${_hoy.year}-$_mes-08',
+    'tipo_no_conformidad': 'Defecto de cocción',
+    'cantidad_afectada': '3',
+  };
+
+  testWidgets('el perfil agrega y retira las tarjetas restringidas '
+      'sin cerrar Indicadores', (tester) async {
+    final ventas = _ver('Ventas', 'Ventas');
+    await entrar([ventas]);
+    backend.rutas['GET /productos-no-conformes'] = (_) =>
+        respuesta([registroNoConforme]);
+    await _montar(tester);
+    expect(backend.a('GET /productos-no-conformes'), isEmpty);
+    expect(
+      find.text('No tienes permiso para ver esta información.'),
+      findsOneWidget,
+    );
+    expect(find.text('Devoluciones'), findsNothing);
+
+    backend.rutas['GET /auth/me'] = (_) => respuesta(
+      usuarioJson(
+        rol: 'Administrador',
+        permisos: [...conDevoluciones, noConformes],
+      ),
+    );
+    await AuthService.instance.refrescarPerfil();
+    await tester.pumpAndSettle();
+    expect(find.text('Devoluciones'), findsOneWidget);
+    final semana = find.byKey(const ValueKey('Semana 2'));
+    expect(
+      find.descendant(of: semana, matching: find.text('1 registro')),
+      findsOneWidget,
+    );
+    expect(find.text('Defecto de cocción: 1'), findsOneWidget);
+    expect(backend.a('GET /productos-no-conformes'), hasLength(1));
+
+    backend.rutas['GET /auth/me'] = (_) =>
+        respuesta(usuarioJson(rol: 'Administrador', permisos: [ventas]));
+    await AuthService.instance.refrescarPerfil();
+    await tester.pumpAndSettle();
+    expect(find.text('Devoluciones'), findsNothing);
+    expect(find.text('Defecto de cocción: 1'), findsNothing);
+    expect(backend.a('GET /productos-no-conformes'), hasLength(1));
+  });
+
+  testWidgets('un 403 en segundo plano oculta los indicadores cargados '
+      'y un reintento autorizado distingue el vacío', (tester) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await entrar([...conDevoluciones, noConformes]);
+    backend.rutas['GET /productos-no-conformes'] = (_) =>
+        respuesta([registroNoConforme]);
+    backend.rutas['GET /ventas'] = (_) =>
+        respuesta([_venta(10, idDevolucion: 10, dia: 2)]);
+    TiempoReal.instance.iniciarSesion();
+    await _montar(tester);
+    expect(find.text('Defecto de cocción: 1'), findsOneWidget);
+    expect(_enTarjeta(find.text('1')), findsOneWidget);
+
+    backend.rutas['GET /productos-no-conformes'] = (_) =>
+        errorBackend(403, 'Acceso rechazado por el servidor');
+    backend.rutas['GET /ventas'] = (_) =>
+        errorBackend(403, 'Acceso rechazado por el servidor');
+    eventos.cambio('productos-no-conformes', null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 701));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Defecto de cocción: 1'), findsNothing);
+    expect(_enTarjeta(find.text('1')), findsNothing);
+    expect(
+      _enTarjeta(find.text('No tienes permiso para ver esta información.')),
+      findsOneWidget,
+    );
+    final tarjeta = find
+        .ancestor(
+          of: find.text('Productos no conformes por semana'),
+          matching: find.byType(Container),
+        )
+        .first;
+    final reintento = find.descendant(
+      of: tarjeta,
+      matching: find.text('Reintentar'),
+    );
+    backend.rutas['GET /productos-no-conformes'] = (_) => respuesta(<Object>[]);
+    await tester.ensureVisible(reintento);
+    await tester.tap(reintento);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: tarjeta,
+        matching: find.text('Sin datos en este periodo'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: tarjeta,
+        matching: find.text('No tienes permiso para ver esta información.'),
+      ),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    TiempoReal.instance.cerrarSesion();
   });
 
   for (final oscuro in [false, true]) {

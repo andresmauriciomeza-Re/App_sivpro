@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -27,22 +27,32 @@ class TiempoReal with WidgetsBindingObserver {
   @visibleForTesting
   set crearClienteParaPruebas(http.Client Function()? crear) =>
       _crearCliente = crear ?? http.Client.new;
-  final _cambios = StreamController<CambioTiempoReal>.broadcast();
-  Stream<CambioTiempoReal> get cambios => _cambios.stream;
+  final _cambios =
+      StreamController<({int generacion, CambioTiempoReal cambio})>.broadcast();
+  Stream<CambioTiempoReal> get cambios => _cambios.stream
+      .where((aviso) => _enUso && aviso.generacion == _generacionSesion)
+      .map((aviso) => aviso.cambio);
+
+  void _publicar(CambioTiempoReal cambio) =>
+      _cambios.add((generacion: _generacionSesion, cambio: cambio));
 
   http.Client? _cliente;
   StreamSubscription<({String evento, String datos})>? _lectura;
   Timer? _reintento;
+  bool _esperaDelServidor = false;
   Timer? _respaldo;
   bool _sesion = false;
   bool _visible = true;
   bool _conectado = false;
+  bool _denegado = false;
   int _espera = 2;
   bool get _enUso => _sesion && _visible;
   int _generacionSesion = 0;
 
   void iniciarSesion() {
+    if (_sesion) return;
     _sesion = true;
+    _denegado = false;
     _conectar();
   }
 
@@ -59,13 +69,16 @@ class TiempoReal with WidgetsBindingObserver {
     if (_visible) {
       _conectar();
     } else {
-      _desconectar();
+      _desconectar(enSegundoPlano: true);
     }
   }
 
-  void _desconectar() {
-    _reintento?.cancel();
-    _reintento = null;
+  void _desconectar({bool enSegundoPlano = false}) {
+    if (!enSegundoPlano || !_esperaDelServidor) {
+      _reintento?.cancel();
+      _reintento = null;
+      _esperaDelServidor = false;
+    }
     _respaldo?.cancel();
     _respaldo = null;
     _espera = 2;
@@ -81,24 +94,40 @@ class TiempoReal with WidgetsBindingObserver {
   }
 
   Future<void> _conectar() async {
-    if (!_sesion || !_visible || _cliente != null || _reintento != null) {
-      return;
-    }
+    if (!_enUso || _cliente != null) return;
     _programarRespaldo();
+    if (_denegado || _reintento != null) return;
+    final api = ApiClient.instance;
+    final revision = api.revisionSesion;
     final cliente = _cliente = _crearCliente();
     try {
-      final respuesta = await ApiClient.instance
+      final respuesta = await api
           .getEnFlujo('/eventos', cliente)
           .timeout(ApiConfig.timeout);
-      if (_cliente != cliente) return;
-      if (respuesta.statusCode == 401) {
+      if (_cliente != cliente || api.revisionSesion != revision) return;
+      final estado = respuesta.statusCode;
+      if (estado == 401) {
         await _invalidarSesion(
-          const ApiException('Tu sesión ha expirado.', statusCode: 401),
+          ApiException(
+            ApiException.sessionMessageFor(null),
+            statusCode: estado,
+          ),
         );
         return;
       }
-      if (respuesta.statusCode != 200) {
-        _reconectar(cliente);
+      if (estado >= 300 && estado < 500 && estado != 408 && estado != 429) {
+        _denegado = true;
+        _cerrarConexion();
+        _publicar(const CambioTiempoReal.refrescar());
+        return;
+      }
+      if (estado != 200) {
+        final reintento = respuesta.headers.entries
+            .where((cabecera) => cabecera.key.toLowerCase() == 'retry-after')
+            .firstOrNull
+            ?.value;
+        final espera = int.tryParse(reintento?.trim() ?? '');
+        _reconectar(cliente, esperaMinima: espera);
         return;
       }
       _lectura =
@@ -106,13 +135,15 @@ class TiempoReal with WidgetsBindingObserver {
             respuesta.stream.timeout(const Duration(seconds: 65)),
           ).listen(
             (evento) {
-              if (_cliente != cliente) return;
+              if (_cliente != cliente || api.revisionSesion != revision) {
+                return;
+              }
               if (evento.evento == 'conectado') {
                 _conectado = true;
                 _respaldo?.cancel();
                 _respaldo = null;
                 _espera = 2;
-                _cambios.add(const CambioTiempoReal.refrescar());
+                _publicar(const CambioTiempoReal.refrescar());
               } else if (evento.evento == 'cambio') {
                 _emitirCambio(evento.datos);
               } else if (evento.evento == 'sesion-cerrada') {
@@ -145,7 +176,8 @@ class TiempoReal with WidgetsBindingObserver {
     try {
       final datos = jsonDecode(texto);
       if (datos is Map && datos['recurso'] is String) {
-        _cambios.add(
+        // Un id nulo indica una recarga del recurso completo.
+        _publicar(
           CambioTiempoReal(datos['recurso'] as String, datos['id']?.toString()),
         );
       }
@@ -156,16 +188,19 @@ class TiempoReal with WidgetsBindingObserver {
 
   void _programarRespaldo() {
     _respaldo ??= Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!_conectado) _cambios.add(const CambioTiempoReal.refrescar());
+      if (!_conectado) _publicar(const CambioTiempoReal.refrescar());
     });
   }
 
-  void _reconectar(http.Client cliente) {
+  void _reconectar(http.Client cliente, {int? esperaMinima}) {
     if (_cliente != cliente) return;
     _cerrarConexion();
     _programarRespaldo();
-    _reintento = Timer(Duration(seconds: _espera), () {
+    final espera = (esperaMinima ?? _espera).clamp(_espera, 120).toInt();
+    _esperaDelServidor = esperaMinima != null && esperaMinima > 0;
+    _reintento = Timer(Duration(seconds: espera), () {
       _reintento = null;
+      _esperaDelServidor = false;
       unawaited(_conectar());
     });
     _espera = (_espera * 2).clamp(2, 30);
@@ -213,8 +248,44 @@ mixin VistaTiempoReal<T extends StatefulWidget> on State<T> {
   int? _generacionAviso;
   int? _generacionConsulta;
 
+  bool _aunqueCubierta = false;
+  String? _errorAcceso;
+
+  bool retirarContenidoDenegado(
+    Object error, {
+    bool incluirNoEncontrado = false,
+  }) {
+    if (!mounted ||
+        error is! ApiException ||
+        (error.statusCode != 403 &&
+            !(incluirNoEncontrado && error.statusCode == 404))) {
+      return false;
+    }
+    setState(() => _errorAcceso = error.message);
+    final vista = ModalRoute.of(context);
+    if (vista != null && vista.isActive && !vista.isCurrent) {
+      Navigator.of(context).popUntil((ruta) => ruta == vista || ruta.isFirst);
+    }
+    return true;
+  }
+
+  Widget? get vistaDenegada {
+    final mensaje = _errorAcceso;
+    if (mensaje == null) return null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Acceso no disponible')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(mensaje, textAlign: TextAlign.center),
+        ),
+      ),
+    );
+  }
+
   bool get _vistaOcupada =>
-      ModalRoute.isCurrentOf(context) == false || _ocupada?.call() == true;
+      (!_aunqueCubierta && ModalRoute.isCurrentOf(context) == false) ||
+      _ocupada?.call() == true;
 
   bool aceptarRecarga(bool silenciosa) {
     if (!mounted) return false;
@@ -253,8 +324,10 @@ mixin VistaTiempoReal<T extends StatefulWidget> on State<T> {
     Set<String> recursos,
     Future<void> Function() recargar, {
     bool Function()? ocupada,
+    bool aunqueCubierta = false,
   }) {
     _ocupada = ocupada;
+    _aunqueCubierta = aunqueCubierta;
     final servicio = TiempoReal.instance;
     void programar() {
       _avisoTiempoReal?.cancel();

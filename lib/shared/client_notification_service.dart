@@ -47,6 +47,7 @@ class ClientNotificationService with WidgetsBindingObserver {
   bool _listo = false;
   bool _enPrimerPlano = true;
   bool _permitido = false;
+  final _avisosEnBarra = <int>{};
   int? _idUsuario;
   Timer? _timer;
 
@@ -172,12 +173,21 @@ class ClientNotificationService with WidgetsBindingObserver {
     if (pedido.estadoCliente == 'Por entregar') lastReadyOrder.value = pedido;
     if (!_permitido) return;
     final estilo = EstiloEstadoPedido.de(pedido.estadoCliente);
+    final id = _idBase + pedido.id;
+    final generacion = _generacion;
+    _avisosEnBarra.add(id);
     unawaited(
       mostrarAviso(
-        _idBase + pedido.id,
-        'Pedido #${pedido.id}: ${estilo.etiqueta}',
-        mensajeEstadoPedido(pedido) ?? 'Tu pedido cambió de estado.',
-      ).catchError((Object _) {}),
+            id,
+            'Pedido #${pedido.id}: ${estilo.etiqueta}',
+            mensajeEstadoPedido(pedido) ?? 'Tu pedido cambió de estado.',
+          )
+          .then((_) {
+            if (generacion != _generacion && !_avisosEnBarra.contains(id)) {
+              return LowStockNotificationService.instance.cancelar(id);
+            }
+          })
+          .catchError((Object _) {}),
     );
   }
 
@@ -223,6 +233,11 @@ class ClientNotificationService with WidgetsBindingObserver {
   void limpiar() {
     final id = _idUsuario;
     _detener();
+    for (final aviso in _avisosEnBarra) {
+      unawaited(LowStockNotificationService.instance.cancelar(aviso));
+    }
+    _avisosEnBarra.clear();
+    _permitido = false;
     _idUsuario = null;
     _conocidos = null;
     _soloLineaBase = true;

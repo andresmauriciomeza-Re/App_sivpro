@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sivpro_app/network/api_client.dart';
 import 'package:sivpro_app/shared/tiempo_real.dart';
 
@@ -39,6 +42,7 @@ Map<String, dynamic> usuarioJson({
 class BackendFalso {
   BackendFalso() {
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
     ApiClient.instance.clienteHttp = MockClient((peticion) async {
       peticiones.add(peticion);
       for (final MapEntry(key: ruta, value: responder) in rutas.entries) {
@@ -101,6 +105,34 @@ class EventosFalsos {
     await _bytes.close();
   }
 }
+
+/// Comprueba el portapapeles en la vista real del pago.
+Future<void> comprobarCopiaBreB(WidgetTester tester, String llave) async {
+  String? copiada;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      copiada = (call.arguments as Map)['text'] as String;
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+
+  final copiar = find.byTooltip('Copiar llave Bre-B');
+  await tester.ensureVisible(copiar);
+  await tester.pump();
+  await tester.tap(copiar);
+  await tester.pump();
+  expect(copiada, llave);
+  expect(find.text('Llave Bre-B copiada.'), findsOneWidget);
+}
+
+/// PNG de un píxel usado por las pruebas del validador del backend.
+Uint8List pngComprobante() => base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA5sAAAAASUVORK5CYII=',
+);
 
 /// Parte de un cuerpo `multipart/form-data` (`POST /uploads`).
 class ParteMultipart {

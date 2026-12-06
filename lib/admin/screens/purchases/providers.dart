@@ -45,8 +45,16 @@ class _ProviderManagementScreenState extends State<ProviderManagementScreen>
             _error = null;
           });
         } catch (error) {
-          if (silenciosa) return;
           if (!mounted) return;
+          if (error is ApiException && error.statusCode == 403) {
+            setState(() {
+              _providers = const [];
+              _loading = false;
+              _error = error.message;
+            });
+            return;
+          }
+          if (silenciosa) return;
           final message = error is ApiException
               ? error.message
               : 'No se pudieron cargar los proveedores.';
@@ -547,6 +555,7 @@ class _ProviderDetailScreenState extends State<_ProviderDetailScreen>
         _loading = false;
       });
     } catch (error) {
+      if (retirarContenidoDenegado(error)) return;
       if (silenciosa) return;
       if (!mounted) return;
       setState(() {
@@ -560,6 +569,8 @@ class _ProviderDetailScreenState extends State<_ProviderDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final denegada = vistaDenegada;
+    if (denegada != null) return denegada;
     final p = _provider;
     return _ProviderSheetFrame(
       child: ConstrainedBox(

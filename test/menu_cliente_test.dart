@@ -229,17 +229,16 @@ void main() {
       expect(normalizarNombreProducto('Lasaña Pollo'), 'lasana pollo');
     });
 
-    test('descripciones: primero las de la móvil y si no, las de la web', () {
-      expect(_p('Pizza Pollo').descripcion, contains('anchoas'));
-      expect(
-        _p('Pizza Paisa').descripcion,
-        'Carne molida, trozos de carne y peperoni sobre queso derretido.',
-      );
-      expect(
-        _p('Lasaña Carne').descripcion,
-        'Capas de pasta con carne molida y queso gratinado.',
-      );
-      expect(_p('Combo Familiar').descripcion, isNull);
+    test('el detalle usa la descripción del producto devuelta por la API', () {
+      final producto = ProductoCatalogo.desdeApi({
+        ..._fila(7, 'Pizza Pollo', 847, categoriaNombre: 'Pizzas'),
+        'descripcion': '  Descripción de prueba  ',
+        'categoria_descripcion': 'Descripción de la categoría',
+      });
+      expect(producto.descripcion, 'Descripción de prueba');
+      expect(producto.seccion, SeccionMenu.pizzas);
+      expect(_p('Pizza Pollo').descripcion, isNull);
+      expect(_p('Lasaña Carne').descripcion, isNull);
     });
 
     test(
@@ -271,6 +270,32 @@ void main() {
         expect(enMenu.where((p) => p.nombre == 'Combo Familiar'), isEmpty);
       },
     );
+
+    test('la categoría del catálogo prevalece sobre los IDs antiguos', () {
+      final productos = [
+        ProductoCatalogo.desdeApi({
+          ..._fila(2, 'Agua Piloto', 2, categoriaNombre: 'Bebidas'),
+          'tipo': 'Reventa',
+        }),
+        ProductoCatalogo.desdeApi(
+          _fila(5, 'Lasaña de Carne', 4, categoriaNombre: 'Lasaña'),
+        ),
+        ProductoCatalogo.desdeApi(
+          _fila(10, 'Combo Familiar', 2, categoriaNombre: 'Combos'),
+        ),
+        ProductoCatalogo.desdeApi(
+          _fila(11, 'Pizza Artesanal', 9, categoriaNombre: 'Pizza Artesanal'),
+        ),
+      ];
+      expect(bebidasDe(productos).map((p) => p.nombre), ['Agua Piloto']);
+      final secciones = seccionesMenu(productos);
+      expect(secciones[seccionLasanas]?.map((p) => p.nombre), [
+        'Lasaña de Carne',
+      ]);
+      expect(secciones[seccionPizzas]?.map((p) => p.nombre), [
+        'Pizza Artesanal',
+      ]);
+    });
 
     test('favoritas por nombre normalizado (tildes y mayúsculas)', () {
       final catalogo = [
@@ -388,6 +413,84 @@ void main() {
       expect(find.text('Lasaña Carne'), findsOneWidget);
       expect(find.text('Disponible'), findsNWidgets(3));
     });
+
+    testWidgets(
+      'portadas de Pizzas y Lasañas usan fotos del producto mostrado',
+      (tester) async {
+        backend.rutas['GET /productos'] = (_) => respuesta([
+          _fila(1, 'Pizza Piloto', 1, categoriaNombre: 'Pizza'),
+          _fila(3, 'Pizza Pollo', 1, categoriaNombre: 'Pizza'),
+          _fila(4, 'Pizza Hawaiana', 1, categoriaNombre: 'Pizza'),
+          {
+            ..._fila(
+              2,
+              'Agua Piloto',
+              2,
+              categoriaNombre: 'Bebidas',
+              tieneImagen: true,
+            ),
+            'tipo': 'Reventa',
+          },
+          _fila(5, 'Lasaña de Carne', 4, categoriaNombre: 'Lasaña'),
+        ]);
+        await _montar(tester, const MenuScreen());
+
+        Finder foto(String nombre) => find.byWidgetPredicate(
+          (widget) =>
+              widget is ImagenProducto && widget.producto.nombre == nombre,
+        );
+        Finder asset(String nombre) => find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName == 'assets/img/$nombre',
+        );
+
+        // Pizza Pollo conserva su foto tanto en Pizzas como en Favoritas.
+        expect(foto('Pizza Pollo'), findsNWidgets(2));
+        expect(asset('pizza_pollo.png'), findsNWidgets(2));
+        expect(foto('Lasaña de Carne'), findsOneWidget);
+        expect(asset('lasaña_carne.png'), findsOneWidget);
+        expect(foto('Agua Piloto'), findsNothing);
+
+        await _tocar(tester, find.text('Pizza Pollo').first);
+        await tester.pumpAndSettle();
+        final pantalla = tester.widget<CategoryProductsScreen>(
+          find.byType(CategoryProductsScreen),
+        );
+        expect(pantalla.categoryName, seccionPizzas);
+        expect(asset('pizza_pollo.png'), findsOneWidget);
+        expect(asset('pizza_hawaii.png'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: foto('Pizza Piloto'),
+            matching: find.byIcon(Icons.local_pizza),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'la portada conserva el respaldo si la sección carece de fotos',
+      (tester) async {
+        backend.rutas['GET /productos'] = (_) =>
+            respuesta([_fila(1, 'Pizza Piloto', 1, categoriaNombre: 'Pizza')]);
+        await _montar(tester, const MenuScreen());
+        final portada = find.byType(ImagenProducto);
+        expect(
+          tester.widget<ImagenProducto>(portada).producto.nombre,
+          'Pizza Piloto',
+        );
+        expect(
+          find.descendant(
+            of: portada,
+            matching: find.byIcon(Icons.local_pizza),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('lista vacía', (tester) async {
       backend.rutas['GET /productos'] = (_) => respuesta(<Object>[]);

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("com.google.gms.google-services")
@@ -5,6 +7,15 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val releasePropertiesFile = rootProject.file("key.properties")
+val releaseProperties = Properties().apply {
+    if (releasePropertiesFile.isFile) {
+        releasePropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasReleaseSigning = releaseFields.all { !releaseProperties.getProperty(it).isNullOrBlank() }
 
 android {
     namespace = "com.example.sivpro_app"
@@ -28,14 +39,37 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(releaseProperties.getProperty("storeFile"))
+                storePassword = releaseProperties.getProperty("storePassword")
+                keyAlias = releaseProperties.getProperty("keyAlias")
+                keyPassword = releaseProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
+
+val validateReleaseSigning by tasks.registering {
+    doLast {
+        check(hasReleaseSigning) { "Configura los cuatro campos de firma en android/key.properties." }
+        val keystore = rootProject.file(releaseProperties.getProperty("storeFile"))
+        check(keystore.isFile) { "El keystore de release no está disponible." }
+        check(!keystore.name.equals("debug.keystore", ignoreCase = true) &&
+            !releaseProperties.getProperty("keyAlias").equals("androiddebugkey", ignoreCase = true)) {
+            "Release requiere una firma distinta de la firma de depuración."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" || it.name == "validateSigningRelease" }
+    .configureEach { dependsOn(validateReleaseSigning) }
 
 kotlin {
     compilerOptions {

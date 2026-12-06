@@ -21,6 +21,7 @@ export 'models/usuario.dart' show UserRole, Usuario, Permiso, RolAsignado;
 class AuthService extends ChangeNotifier {
   AuthService._() {
     ApiClient.instance.tokenProvider = () => _token;
+    ApiClient.instance.revisionProvider = () => _revisionSesion;
     ApiClient.instance.onSessionExpired = _manejarSesionExpirada;
   }
 
@@ -29,10 +30,11 @@ class AuthService extends ChangeNotifier {
   String? _token;
   Usuario? _usuario;
   bool _fromPanel = false;
-  bool _manejandoExpiracion = false;
   bool _sesionTradicional = false;
   int _revisionSesion = 0;
   int _revisionVinculoGoogle = 0;
+  int _consultaPerfil = 0;
+  int _ultimoPerfilAplicado = 0;
   bool _vinculoGooglePendiente = false;
   bool _cambioGoogleEnCurso = false;
   Future<void>? _inicioGoogle;
@@ -43,6 +45,9 @@ class AuthService extends ChangeNotifier {
 
   /// Informa al gestor de navegación que una sesión activa terminó.
   void Function(String mensaje, {required bool confirmada})? onSesionTerminada;
+
+  int get revisionSesion => _revisionSesion;
+  bool _restauracionSuspendida = false;
 
   Usuario? get usuario => _usuario;
   String? get currentEmail => _usuario?.correo;
@@ -284,8 +289,10 @@ class AuthService extends ChangeNotifier {
     try {
       return await cambiar(revision);
     } finally {
-      _cambioGoogleEnCurso = false;
-      notifyListeners();
+      if (_revisionSesion == revision) {
+        _cambioGoogleEnCurso = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -311,9 +318,7 @@ class AuthService extends ChangeNotifier {
 
   void _exigirMismaSesion(int revision) {
     if (revision != _revisionSesion) {
-      throw const ApiException(
-        'Tu sesión cambió. Vuelve a intentar la operación.',
-      );
+      throw ApiException.sesionCambiada;
     }
   }
 
@@ -362,11 +367,13 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<Usuario> login(String correo, String contrasena) async {
+    final revision = _revisionSesion;
     final data = await ApiClient.instance.post(
       '/auth/login',
       auth: false,
       body: {'correo': correo.trim(), 'contrasena': contrasena},
     );
+    _exigirMismaSesion(revision);
     final (token, usuario) = _leerRespuestaLogin(data);
     return _guardarSesion(token, usuario, tradicional: true);
   }
@@ -390,20 +397,24 @@ class AuthService extends ChangeNotifier {
     Usuario usuario, {
     required bool tradicional,
   }) async {
+    final revision = ++_revisionSesion;
     _ejecutarLimpiezas();
-    _revisionSesion++;
     _token = token;
     _usuario = usuario;
     _fromPanel = false;
     _sesionTradicional = tradicional;
     _vinculoGooglePendiente = false;
-    try {
-      await TokenStorage.instance.write(token);
-    } catch (_) {
-      // Si el almacenamiento seguro falla, la sesión sigue activa en memoria;
-      // solo no se podrá restaurar al reabrir la app.
-    }
+    _cambioGoogleEnCurso = false;
+    _restauracionSuspendida = true;
+    final persistencia = TokenStorage.instance.write(token);
     notifyListeners();
+    try {
+      await persistencia;
+      if (_revisionSesion == revision) _restauracionSuspendida = false;
+    } catch (_) {
+      // La sesión actual puede seguir en memoria.
+    }
+    _exigirMismaSesion(revision);
     return usuario;
   }
 
@@ -412,24 +423,35 @@ class AuthService extends ChangeNotifier {
   /// Devuelve `false` cuando no hay token o el backend lo rechazó. Si falla la
   /// red lanza [ApiException] para que el arranque ofrezca reintentar.
   Future<bool> restoreSession() async {
-    String? token;
+    if (isAuthenticated) return true;
+    if (_restauracionSuspendida) return false;
+    final revision = _revisionSesion;
+    final String? token;
     try {
       token = await TokenStorage.instance.read();
     } catch (_) {
       return false;
     }
-    if (token == null || token.isEmpty) return false;
+    if (token == null || token.isEmpty || revision != _revisionSesion) {
+      return false;
+    }
 
-    _token = token;
     try {
-      final data = await ApiClient.instance.get('/auth/me');
-      _usuario = _usuarioDeRespuesta(data);
+      final data = await ApiClient.instance.getConJwtProvisional(
+        '/auth/me',
+        token,
+      );
+      if (revision != _revisionSesion) return false;
+      final usuario = _usuarioDeRespuesta(data);
+      _revisionSesion++;
+      _usuario = usuario;
+      _token = token;
       _sesionTradicional = _tieneOrigenTradicional(token);
       _vinculoGooglePendiente = false;
-      _revisionSesion++;
       notifyListeners();
       return true;
     } on ApiException catch (error) {
+      if (revision != _revisionSesion) return false;
       if (error.statusCode == 401 || error.statusCode == 403) {
         await _limpiarSesion();
         return false;
@@ -464,11 +486,14 @@ class AuthService extends ChangeNotifier {
     required String correo,
     required String telefono,
   }) async {
+    final revision = _revisionSesion;
     final data = await ApiClient.instance.put(
       '/auth/perfil',
       body: {'correo': correo.trim(), 'telefono': telefono.trim()},
     );
+    _exigirMismaSesion(revision);
     final usuario = _usuarioDeRespuesta(data);
+    _ultimoPerfilAplicado = _consultaPerfil;
     _usuario = usuario;
     notifyListeners();
     return usuario;
@@ -478,6 +503,7 @@ class AuthService extends ChangeNotifier {
   Future<Usuario> refrescarPerfil() async {
     final sesion = _revisionSesion;
     final vinculo = _revisionVinculoGoogle;
+    final consulta = ++_consultaPerfil;
     final dynamic data;
     try {
       data = await ApiClient.instance.get('/auth/me');
@@ -489,11 +515,14 @@ class AuthService extends ChangeNotifier {
         code: error.code,
       );
     }
+    _exigirMismaSesion(sesion);
+    // Una respuesta tardía no puede restituir permisos ni un vínculo anterior.
+    if (_revisionVinculoGoogle != vinculo ||
+        consulta <= _ultimoPerfilAplicado) {
+      return _usuario!;
+    }
     final usuario = _usuarioDeRespuesta(data);
-    if (_revisionSesion != sesion || !isAuthenticated) return usuario;
-    // Una consulta iniciada antes de aceptar o confirmar el cambio puede
-    // devolver un perfil anterior y no debe reemplazar el vigente.
-    if (_revisionVinculoGoogle != vinculo) return _usuario!;
+    _ultimoPerfilAplicado = consulta;
     if (_vinculoGooglePendiente && usuario.googleVinculado == true) {
       _vinculoGooglePendiente = false;
       _revisionVinculoGoogle++;
@@ -622,24 +651,46 @@ class AuthService extends ChangeNotifier {
 
   Future<void> logout() => _limpiarSesion();
 
+  /// Invalida todos los JWT de la cuenta mediante confirmación del titular.
+  Future<void> revocarSesiones(String contrasena) async {
+    final revision = _revisionSesion;
+    if (!isAuthenticated || contrasena.isEmpty) {
+      throw const ApiException('Ingresa tu contraseña actual para continuar.');
+    }
+    await ApiClient.instance.post(
+      '/auth/sesiones/revocar',
+      body: {'contrasena': contrasena},
+      exigir204Vacio: true,
+    );
+    if (_revisionSesion == revision) {
+      await _invalidarSesion(
+        'Cerraste todas las sesiones de tu cuenta.',
+        confirmada: true,
+      );
+    }
+  }
+
   /// Cierre de sesión local: no existe endpoint de logout en el backend.
   ///
   /// Limpia primero la memoria (usuario y permisos) y siempre notifica, aunque
   /// falle el borrado del token, para que la app pueda volver al login.
   Future<void> _limpiarSesion() async {
-    _revisionSesion++;
+    final revision = ++_revisionSesion;
     _token = null;
     _usuario = null;
     _fromPanel = false;
     _sesionTradicional = false;
     _vinculoGooglePendiente = false;
+    _cambioGoogleEnCurso = false;
+    _restauracionSuspendida = true;
+    final borrado = TokenStorage.instance.delete();
     _ejecutarLimpiezas();
+    notifyListeners();
     try {
-      await TokenStorage.instance.delete();
+      await borrado;
+      if (_revisionSesion == revision) _restauracionSuspendida = false;
     } catch (_) {
-      // El token en memoria ya se descartó; se reintenta en el próximo cierre.
-    } finally {
-      notifyListeners();
+      // El bloqueo de restauración sigue activo si falla el borrado.
     }
   }
 
@@ -656,13 +707,11 @@ class AuthService extends ChangeNotifier {
     String mensaje, {
     bool confirmada = false,
   }) async {
-    if (_usuario == null || _manejandoExpiracion) return;
-    _manejandoExpiracion = true;
-    try {
-      await _limpiarSesion();
-    } finally {
-      _manejandoExpiracion = false;
+    if (_usuario == null) return;
+    final revisionCierre = _revisionSesion + 1;
+    await _limpiarSesion();
+    if (_revisionSesion == revisionCierre) {
+      onSesionTerminada?.call(mensaje, confirmada: confirmada);
     }
-    onSesionTerminada?.call(mensaje, confirmada: confirmada);
   }
 }

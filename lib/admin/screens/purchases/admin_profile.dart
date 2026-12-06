@@ -1,8 +1,15 @@
 part of '../purchases_screen.dart';
 
+const _recursosDelPerfil = {'usuarios', 'empleados', 'roles'};
+
 /// Perfil del personal con los datos vigentes de la sesión.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key}) : _escuchaCambios = true;
+
+  // Dentro del panel, Inicio refresca el perfil para todas sus rutas.
+  const ProfileScreen._desdeInicio() : _escuchaCambios = false;
+
+  final bool _escuchaCambios;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -10,6 +17,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen>
     with VistaTiempoReal<ProfileScreen> {
+  final _auth = AuthService.instance;
   late final TextEditingController _nameController;
   late final TextEditingController _documentController;
   late final TextEditingController _documentTypeController;
@@ -39,26 +47,38 @@ class _ProfileScreenState extends State<ProfileScreen>
     _savedEmail = _emailController.text;
     _savedPhone = _phoneController.text;
     ModoOscuroController.instance.cargar();
+    _auth.addListener(_alCambiarPerfil);
     _refrescarPerfil();
-    escucharCambios(
-      {'usuarios', 'empleados', 'roles'},
-      () => _refrescarPerfil(silenciosa: true),
-      ocupada: () => _editing || _guardando,
-    );
+    if (widget._escuchaCambios) {
+      escucharCambios(
+        _recursosDelPerfil,
+        () => _refrescarPerfil(silenciosa: true),
+        ocupada: () => _editing || _guardando,
+      );
+    }
+  }
+
+  void _alCambiarPerfil() {
+    final usuario = _auth.usuario;
+    if (usuario == null ||
+        identical(usuario, _usuario) ||
+        _editing ||
+        _guardando) {
+      return;
+    }
+    setState(() => _actualizarCampos(usuario));
   }
 
   Future<void> _refrescarPerfil({bool silenciosa = false}) =>
       consultarUnaVez(() async {
         try {
-          final usuario = await AuthService.instance.refrescarPerfil();
-          if (!aceptarRecarga(silenciosa) || _editing) return;
-          setState(() => _actualizarCampos(usuario));
+          await _auth.refrescarPerfil();
         } on ApiException catch (error) {
-          if (silenciosa) return;
-          if (mounted) _showMessage(error.message);
+          if (mounted && !silenciosa) _showMessage(error.message);
         } catch (_) {
-          if (silenciosa) return;
-          if (mounted) _showMessage('No se pudo completar la operación.');
+          if (mounted && !silenciosa) {
+            _showMessage('No se pudo completar la operación.');
+          }
         }
       });
 
@@ -75,6 +95,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   void dispose() {
+    _auth.removeListener(_alCambiarPerfil);
     _nameController.dispose();
     _documentController.dispose();
     _documentTypeController.dispose();
@@ -98,6 +119,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       _phoneController.text = _savedPhone;
       _editing = false;
     });
+    _alCambiarPerfil();
   }
 
   void _showMessage(String message) {
@@ -181,6 +203,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ),
                       ),
                       TarjetaCuentaGoogle(bloqueada: _editing || _guardando),
+                      BotonRevocarSesiones(bloqueado: _editing || _guardando),
                       const SizedBox(height: 14),
                       _actions(),
                     ],

@@ -2,6 +2,11 @@
 class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode, this.code, this.data});
 
+  static const sesionCambiada = ApiException(
+    'Tu sesión cambió. Vuelve a intentar la operación.',
+    code: 'SESION_CAMBIADA_LOCAL',
+  );
+
   final String message;
   final int? statusCode;
   final String? code;

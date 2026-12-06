@@ -1,3 +1,5 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -9,7 +11,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sivpro_app/admin/screens/admin_dashboard_screen.dart';
 import 'package:sivpro_app/admin/screens/purchases_screen.dart'
-    show ModulesMenuScreen;
+    show ModuleBottomNav, ModulesMenuScreen, ProfileScreen, SalesScreen;
+import 'package:sivpro_app/admin/widgets/module_card.dart';
 import 'package:sivpro_app/auth/auth_service.dart';
 import 'package:sivpro_app/auth/forgot_password_screen.dart';
 import 'package:sivpro_app/auth/login_screen.dart';
@@ -34,6 +37,12 @@ import 'support/pedidos_falsos.dart';
 const _verVentas = {
   'modulo': 'Ventas',
   'nombre': 'Ventas',
+  'privilegios': ['Ver'],
+};
+
+const _verClientes = {
+  'modulo': 'Ventas',
+  'nombre': 'Clientes',
   'privilegios': ['Ver'],
 };
 
@@ -111,6 +120,129 @@ void main() {
   });
   setUp(() => backend = BackendFalso());
   tearDown(() async => AuthService.instance.logout());
+
+  test(
+    'un 401 y un perfil tardíos se descartan aun si el JWT se repite',
+    () async {
+      final auth = AuthService.instance;
+      backend.loginComo('Cliente');
+      await auth.login('primera@correo.com', 'Clave1234');
+      final perfil = Completer<http.Response>();
+      final pedidos = Completer<http.Response>();
+      backend.rutas['GET /auth/me'] = (_) => perfil.future;
+      backend.rutas['GET /ventas/mias'] = (_) => pedidos.future;
+      final lecturaPerfil = expectLater(
+        auth.refrescarPerfil(),
+        throwsA(same(ApiException.sesionCambiada)),
+      );
+      final lecturaPedidos = expectLater(
+        PedidosRepository.instance.listar(recargar: true),
+        throwsA(same(ApiException.sesionCambiada)),
+      );
+      await auth.logout();
+      backend.rutas['POST /auth/login'] = (_) => respuesta({
+        'token': 'token-de-prueba',
+        'usuario': {...usuarioJson(), 'id': 8, 'correo': 'segunda@correo.com'},
+      });
+      await auth.login('segunda@correo.com', 'Clave1234');
+      perfil.complete(respuesta(usuarioJson()));
+      pedidos.complete(errorBackend(401, 'Sesión no válida.'));
+      await Future.wait([lecturaPerfil, lecturaPedidos]);
+      expect(auth.currentEmail, 'segunda@correo.com');
+      expect(PedidosRepository.instance.pedidos, isNull);
+    },
+  );
+
+  test(
+    'revocar todas las sesiones distingue confirmación rechazada de 204',
+    () async {
+      final auth = AuthService.instance;
+      backend.loginComo('Cliente');
+      await auth.login('ana@correo.com', 'Clave1234');
+      for (final (estado, codigo) in [
+        (400, 'CONFIRMACION_SESIONES_INVALIDA'),
+        (403, 'CONFIRMACION_LOCAL_RECHAZADA'),
+        (429, 'DEMASIADOS_INTENTOS'),
+      ]) {
+        backend.rutas['POST /auth/sesiones/revocar'] = (_) =>
+            errorBackend(estado, 'Confirmación rechazada.', code: codigo);
+        await expectLater(
+          auth.revocarSesiones('incorrecta'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'estado', estado)
+                .having((e) => e.code, 'código', codigo),
+          ),
+        );
+        expect(auth.isAuthenticated, isTrue);
+      }
+      backend.rutas['POST /auth/sesiones/revocar'] = (_) => respuesta({});
+      await expectLater(
+        auth.revocarSesiones('Clave1234'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(auth.isAuthenticated, isTrue);
+      expect(
+        backend.cuerpo(backend.a('POST /auth/sesiones/revocar').last).keys,
+        ['contrasena'],
+      );
+      backend.rutas['POST /auth/sesiones/revocar'] = (_) =>
+          http.Response('', 204);
+      await auth.revocarSesiones('Clave1234');
+      expect(auth.isAuthenticated, isFalse);
+      expect(await TokenStorage.instance.read(), isNull);
+    },
+  );
+
+  test(
+    'una respuesta antigua de /me no restituye un permiso retirado',
+    () async {
+      final auth = AuthService.instance;
+      const permisos = [
+        {
+          'modulo': 'Ventas',
+          'nombre': 'Ventas',
+          'privilegios': ['Ver'],
+        },
+      ];
+      backend.loginComo('Empleado', permisos: permisos);
+      await auth.login('ana@correo.com', 'Clave1234');
+      final iniciada = Completer<void>();
+      final respuestaAnterior = Completer<http.Response>();
+      backend.rutas['GET /auth/me'] = (_) {
+        iniciada.complete();
+        return respuestaAnterior.future;
+      };
+      final consultaAnterior = auth.refrescarPerfil();
+      await iniciada.future;
+
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta(usuarioJson(rol: 'Empleado'));
+      await auth.refrescarPerfil();
+      expect(auth.puedeVer('Ventas', 'Ventas'), isFalse);
+
+      respuestaAnterior.complete(
+        respuesta(usuarioJson(rol: 'Empleado', permisos: permisos)),
+      );
+      expect((await consultaAnterior).permisos, isEmpty);
+      expect(auth.puedeVer('Ventas', 'Ventas'), isFalse);
+    },
+  );
+
+  test(
+    'un JWT de un cierre incompleto se descarta sin consultar el perfil',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'sivpro_bloquear_restauracion': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'sivpro_access_token': 'token-no-restaurable',
+      });
+      expect(await AuthService.instance.restoreSession(), isFalse);
+      expect(backend.a('GET /auth/me'), isEmpty);
+      expect(await TokenStorage.instance.read(), isNull);
+    },
+  );
 
   group('validación del login', () {
     test('acepta hasta 255 caracteres y conserva los mensajes', () {
@@ -215,6 +347,63 @@ void main() {
       await _llenarEstadoCliente(backend);
       await AuthService.instance.logout();
       _esperarEstadoClienteVacio();
+    });
+
+    test('descarta una consulta de pedidos de la cuenta anterior', () async {
+      final auth = AuthService.instance;
+      final repositorio = PedidosRepository.instance;
+      final envioAnterior = Completer<void>();
+      final respuestaAnterior = Completer<http.Response>();
+      final respuestaActual = Completer<http.Response>();
+      backend.rutas['POST /auth/login'] = (peticion) {
+        final correo = backend.cuerpo(peticion)['correo'];
+        final id = correo == 'ana@correo.com' ? 7 : 8;
+        return respuesta({
+          'token': 'token-de-prueba-$id',
+          'usuario': {...usuarioJson(), 'id': id, 'correo': correo},
+        });
+      };
+      backend.rutas['GET /ventas/mias'] = (peticion) {
+        switch (peticion.headers['authorization']) {
+          case 'Bearer token-de-prueba-7':
+            envioAnterior.complete();
+            return respuestaAnterior.future;
+          case 'Bearer token-de-prueba-8':
+            return respuestaActual.future;
+          default:
+            fail('Se esperaba el JWT de la cuenta que consultó sus pedidos');
+        }
+      };
+      await auth.login('ana@correo.com', 'Clave de prueba');
+      final anterior = repositorio.listar();
+      final resultadoAnterior = anterior.then<Object>(
+        (pedidos) => pedidos,
+        onError: (Object error) => error,
+      );
+      await envioAnterior.future;
+
+      await auth.logout();
+      await auth.login('otra@correo.com', 'Clave de prueba');
+      final actual = repositorio.listar();
+      try {
+        expect(actual, isNot(same(anterior)));
+        respuestaAnterior.complete(respuesta([ventaFila(id: 41)]));
+        expect(await resultadoAnterior, isA<ApiException>());
+        expect(repositorio.pedidos, isNull);
+        expect(repositorio.listar(), same(actual));
+
+        respuestaActual.complete(respuesta([ventaFila(id: 58)]));
+        expect((await actual).map((p) => p.id), [58]);
+        expect(repositorio.pedidos?.map((p) => p.id), [58]);
+        expect(backend.a('GET /ventas/mias'), hasLength(2));
+      } finally {
+        if (!respuestaAnterior.isCompleted) {
+          respuestaAnterior.complete(respuesta([]));
+        }
+        if (!respuestaActual.isCompleted) {
+          respuestaActual.complete(respuesta([]));
+        }
+      }
     });
 
     for (final codigo in ApiException.sessionCodes) {
@@ -330,6 +519,92 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       expect(conexiones, 2);
     });
+    testWidgets('un 403 del flujo conserva el respaldo sin reconectar', (
+      tester,
+    ) async {
+      final peticiones = <http.BaseRequest>[];
+      final servicio = TiempoReal(
+        crearCliente: () => MockClient.streaming((request, _) async {
+          peticiones.add(request);
+          return http.StreamedResponse(const Stream.empty(), 403);
+        }),
+      );
+      final cambios = <CambioTiempoReal>[];
+      final suscripcion = servicio.cambios.listen(cambios.add);
+      addTearDown(servicio.cerrarSesion);
+      servicio.iniciarSesion();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 90));
+      servicio.cerrarSesion();
+      unawaited(suscripcion.cancel());
+      expect(peticiones, hasLength(1));
+      expect(peticiones.single.followRedirects, isFalse);
+      expect(cambios, hasLength(4));
+    });
+
+    testWidgets('SSE respeta 25 segundos de capacidad al volver al frente', (
+      tester,
+    ) async {
+      var conexiones = 0;
+      final servicio = TiempoReal(
+        crearCliente: () => MockClient.streaming((_, _) async {
+          conexiones++;
+          return http.StreamedResponse(
+            const Stream.empty(),
+            503,
+            headers: {'Retry-After': '25'},
+          );
+        }),
+      );
+      addTearDown(servicio.cerrarSesion);
+      servicio.iniciarSesion();
+      await tester.pump();
+      expect(conexiones, 1);
+      await tester.pump(const Duration(seconds: 10));
+      servicio.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 5));
+      servicio.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 9999));
+      expect(conexiones, 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(conexiones, 2);
+      servicio.cerrarSesion();
+    });
+
+    testWidgets('un 401 SSE anterior no cierra la cuenta siguiente', (
+      tester,
+    ) async {
+      final vieja = Completer<http.StreamedResponse>();
+      var conexiones = 0;
+      final servicio = TiempoReal(
+        crearCliente: () => MockClient.streaming(
+          (_, _) async => ++conexiones == 1
+              ? vieja.future
+              : http.StreamedResponse(const Stream.empty(), 403),
+        ),
+      );
+      addTearDown(servicio.cerrarSesion);
+      final auth = AuthService.instance;
+      backend.loginComo('Cliente');
+      await auth.login('ana@correo.com', 'Clave1234');
+      servicio.iniciarSesion();
+      await tester.pump();
+      expect(conexiones, 1);
+      servicio.cerrarSesion();
+      await auth.logout();
+      backend.rutas['POST /auth/login'] = (_) => respuesta({
+        'token': 'token-de-prueba',
+        'usuario': {...usuarioJson(), 'id': 8, 'correo': 'segunda@correo.com'},
+      });
+      await auth.login('segunda@correo.com', 'Clave1234');
+      servicio.iniciarSesion();
+      vieja.complete(http.StreamedResponse(const Stream.empty(), 401));
+      await tester.pump();
+      expect(conexiones, 2);
+      expect(auth.currentEmail, 'segunda@correo.com');
+      servicio.cerrarSesion();
+    });
+
     test('separa eventos partidos, datos multilínea y latidos', () async {
       final bytes = utf8.encode(
         'event: conectado\r\n\r\n: ping\r\n\r\n'
@@ -552,24 +827,41 @@ void main() {
       },
     );
 
-    test('restaura el JWT guardado y reconoce el origen Google', () async {
-      await auth.loginConGoogle();
-      final tokenGuardado = await TokenStorage.instance.read();
-      await auth.logout();
-      await TokenStorage.instance.write(tokenGuardado!);
+    for (final (rol, efectivo) in [
+      ('Administrador', UserRole.admin),
+      ('Empleado', UserRole.empleado),
+      ('Cliente', UserRole.cliente),
+    ]) {
+      test('$rol restaura el JWT de Google y lo descarta si expira', () async {
+        backend.rutas['GET /auth/me'] = (_) => respuesta(usuarioJson(rol: rol));
+        await auth.loginConGoogle();
+        final tokenGuardado = await TokenStorage.instance.read();
+        expect(tokenGuardado, jwtGoogle);
+        await auth.logout();
+        await TokenStorage.instance.write(tokenGuardado!);
 
-      expect(await auth.restoreSession(), isTrue);
-      expect(auth.rol, UserRole.cliente);
-      expect(
-        backend.a('GET /auth/me').last.headers['authorization'],
-        'Bearer $jwtGoogle',
-      );
-      await expectLater(
-        auth.vincularGoogle('Clave de prueba'),
-        throwsA(_errorGoogle('SESION_TRADICIONAL_REQUERIDA')),
-      );
-      expect(backend.a('POST /auth/google/vincular'), isEmpty);
-    });
+        expect(await auth.restoreSession(), isTrue);
+        expect(auth.rol, efectivo);
+        expect(
+          backend.a('GET /auth/me').last.headers['authorization'],
+          'Bearer $jwtGoogle',
+        );
+        await expectLater(
+          auth.vincularGoogle('Clave de prueba'),
+          throwsA(_errorGoogle('SESION_TRADICIONAL_REQUERIDA')),
+        );
+        expect(backend.a('POST /auth/google/vincular'), isEmpty);
+
+        backend.rutas['GET /auth/me'] = (_) =>
+            errorBackend(401, 'Sesión vencida', code: 'TOKEN_EXPIRADO');
+        // El siguiente arranque encuentra el JWT anterior y lo valida de nuevo.
+        await auth.logout();
+        await TokenStorage.instance.write(tokenGuardado);
+        expect(await auth.restoreSession(), isFalse);
+        expect(auth.rol, isNull);
+        expect(await TokenStorage.instance.read(), isNull);
+      });
+    }
 
     test('rechaza el JWT vacío y omite la consulta del perfil', () async {
       responderCanje(token: '   ');
@@ -795,6 +1087,128 @@ void main() {
         await tester.pump();
       });
     }
+
+    testWidgets('un empleado con contrato vencido entra con el rol Cliente '
+        'que devuelve el backend', (tester) async {
+      responderCanje(
+        usuario: usuarioJson(rol: 'Empleado', permisos: [_verVentas]),
+      );
+      backend.rutas['GET /auth/me'] = (_) => respuesta(usuarioJson());
+      await _montarLogin(tester);
+      await tester.tap(find.text('Continuar con Google'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(ModulesMenuScreen), findsNothing);
+      expect(auth.rol, UserRole.cliente);
+      expect(auth.usuario?.permisos, isEmpty);
+      await auth.logout();
+      await tester.pump();
+    });
+
+    testWidgets('Empleado con solo Clientes abre Ventas y su perfil refleja '
+        'un cambio de permisos', (tester) async {
+      final perfil = {
+        ...usuarioJson(rol: 'Empleado', permisos: [_verClientes]),
+        'roles': [
+          {
+            'id': 9,
+            'nombre': 'Atención al cliente',
+            'permisos': [_verClientes],
+          },
+        ],
+        'googleVinculado': true,
+      };
+      responderCanje(
+        usuario: {
+          ...usuarioJson(rol: 'Administrador', permisos: [_verVentas]),
+          'esSuperAdmin': true,
+        },
+      );
+      backend.rutas['GET /auth/me'] = (_) => respuesta(perfil);
+      final gestor = SessionManager.instance..start();
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: gestor.navigatorKey,
+          scaffoldMessengerKey: gestor.messengerKey,
+          home: const LoginScreen(),
+        ),
+      );
+
+      await tester.tap(find.text('Continuar con Google'));
+      await tester.pumpAndSettle();
+      expect(auth.rol, UserRole.empleado);
+      expect(auth.usuario?.roles.single.nombre, 'Atención al cliente');
+      expect(auth.usuario?.esSuperAdmin, isFalse);
+      expect(auth.puedeVer('Ventas', 'Ventas', privilegio: 'Editar'), isFalse);
+      expect(find.byType(AdminDashboardScreen), findsNothing);
+      expect(
+        find.text('Tu rol no tiene módulos disponibles en la app móvil.'),
+        findsNothing,
+      );
+
+      final tarjeta = find.widgetWithText(ModuleCard, 'Ventas');
+      expect(tarjeta, findsOneWidget);
+      await tester.tap(tarjeta);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(SalesScreen), findsOneWidget);
+      expect(find.text('Gestión Clientes'), findsOneWidget);
+      expect(find.text('Gestión Ventas'), findsNothing);
+      expect(backend.a('GET /ventas'), isEmpty);
+
+      Finder opcion(String texto) => find.descendant(
+        of: find.byType(ModuleBottomNav),
+        matching: find.text(texto),
+      );
+      await tester.tap(opcion('Mi Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(find.text('Empleado'), findsOneWidget);
+      expect(find.text('Vinculada'), findsOneWidget);
+      expect(opcion('Ventas'), findsOneWidget);
+
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta({...perfil, 'permisos': [], 'roles': []});
+      eventos.cambio('roles', '9');
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 700));
+
+      expect(auth.usuario?.roles, isEmpty);
+      expect(auth.puedeVer('Ventas', 'Clientes'), isFalse);
+      expect(opcion('Ventas'), findsNothing);
+      await tester.tap(opcion('Inicio'));
+      await tester.pumpAndSettle();
+      expect(tarjeta, findsNothing);
+      expect(
+        find.text('Tu rol no tiene módulos disponibles en la app móvil.'),
+        findsOneWidget,
+      );
+      await auth.logout();
+      await tester.pump();
+    });
+
+    testWidgets(
+      'con Google deshabilitado el botón informa y omite el selector',
+      (tester) async {
+        simularIdentidad(
+          habilitado: false,
+          inicializar: () async => fail('El SDK no debe inicializarse'),
+        );
+        await _montarLogin(tester);
+        await tester.tap(find.text('Continuar con Google'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('El acceso con Google no está disponible'),
+          findsOneWidget,
+        );
+        expect(find.text('Iniciar sesión'), findsOneWidget);
+        expect(backend.peticiones, isEmpty);
+      },
+    );
 
     testWidgets(
       'mantiene el login activo mientras Google verifica la identidad',

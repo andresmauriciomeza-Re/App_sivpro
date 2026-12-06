@@ -99,9 +99,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
       case DestinoNotificacion.ventas:
         navigateToBottomModule(context, 3);
       case DestinoNotificacion.insumos:
-        Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => insumosScreen()));
+        openSupplies(context);
     }
   }
 

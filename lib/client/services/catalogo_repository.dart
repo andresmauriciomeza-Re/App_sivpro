@@ -18,6 +18,7 @@ class CatalogoRepository {
   List<ProductoCatalogo>? _productos;
   DateTime? _cargadoEn;
   Future<List<ProductoCatalogo>>? _cargando;
+  int _generacion = 0;
 
   /// Productos del catálogo; con [recargar] (jalar para refrescar) o caché
   /// vencida se vuelven a pedir. Los errores llegan como `ApiException`.
@@ -30,23 +31,30 @@ class CatalogoRepository {
         reloj().difference(cargadoEn) < vigencia) {
       return Future.value(guardados);
     }
-    return _cargando ??= _cargar().whenComplete(() => _cargando = null);
+    final generacion = _generacion;
+    return _cargando ??= _cargar(generacion).whenComplete(() {
+      if (_generacion == generacion) _cargando = null;
+    });
   }
 
-  Future<List<ProductoCatalogo>> _cargar() async {
+  Future<List<ProductoCatalogo>> _cargar(int generacion) async {
     final data = await ApiClient.instance.get('/productos', auth: false);
     final productos = <ProductoCatalogo>[
       if (data is List)
         for (final fila in data)
           if (fila is Map<String, dynamic>) ProductoCatalogo.desdeApi(fila),
     ].where((p) => p.nombre.isNotEmpty).toList(growable: false);
-    _productos = productos;
-    _cargadoEn = reloj();
+    if (_generacion == generacion) {
+      _productos = productos;
+      _cargadoEn = reloj();
+    }
     return productos;
   }
 
   /// Se olvida al terminar la sesión.
   void limpiar() {
+    _generacion++;
+    _cargando = null;
     _productos = null;
     _cargadoEn = null;
   }

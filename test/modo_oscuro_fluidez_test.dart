@@ -18,9 +18,8 @@ void main() {
 
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    await _control.cambiar(false);
     backend = BackendFalso();
+    await _control.cambiar(false);
     GamaDispositivo.simulada = false;
   });
   tearDown(() async {
