@@ -18,12 +18,13 @@ Map<String, dynamic> _insumo(
   Object minimo = '4',
   Object? maximo,
   bool estado = true,
+  String unidad = 'lt',
 }) => {
   'id_insumo': id,
   'nombre': nombre,
   'tipo': tipo,
   'categoria_nombre': 'Lácteos',
-  'unidad_medida': 'lt',
+  'unidad_medida': unidad,
   'stock_actual': actual,
   'stock_minimo': minimo,
   'stock_maximo': maximo,
@@ -46,7 +47,7 @@ Finder _enLeyenda(String texto) =>
 const _textosLeyenda = [
   'Stock mínimo',
   'Sobre el mínimo',
-  'Bajo el mínimo',
+  'En o bajo el mínimo',
   'Agotado',
 ];
 
@@ -56,7 +57,7 @@ Future<void> _montar(
   double ancho = 412,
   double letra = 1,
 }) async {
-  tester.view.physicalSize = Size(ancho, 2400);
+  tester.view.physicalSize = Size(ancho, 3200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -89,6 +90,24 @@ Future<void> _montar(
   );
   final barra = find.ancestor(of: raya, matching: find.byType(Stack)).first;
   return (tester.widget<Positioned>(raya).left!, tester.getSize(barra).width);
+}
+
+Finder _enTarjeta(String nombre, Finder algo) => find.descendant(
+  of: find
+      .ancestor(of: find.text(nombre), matching: find.byType(InkWell))
+      .first,
+  matching: algo,
+);
+
+(double, Color?) _relleno(WidgetTester tester, String nombre) {
+  final caja = _enTarjeta(nombre, find.byKey(const ValueKey('relleno-stock')));
+  final barra = find.ancestor(of: caja, matching: find.byType(Stack)).first;
+  final decoracion =
+      tester.widget<Container>(caja).decoration! as BoxDecoration;
+  return (
+    tester.getSize(caja).width / tester.getSize(barra).width,
+    decoracion.color,
+  );
 }
 
 void main() {
@@ -163,92 +182,103 @@ void main() {
     );
   });
 
-  testWidgets('sin máximo la raya queda en la mitad; con máximo, en su sitio', (
-    tester,
-  ) async {
-    await _montar(tester);
-    // Sin máximo: escala = doble del mínimo (el centro de la raya, al 50 %).
-    for (final nombre in ['Leche', 'Queso']) {
-      final (left, ancho) = _raya(tester, nombre);
-      expect(left + 1.5, closeTo(ancho / 2, 0.01), reason: nombre);
-    }
-    // Con máximo 20: escala = máximo.
-    final (left, ancho) = _raya(tester, 'Salsa base');
-    expect(left + 1.5, closeTo(ancho * 5 / 20, 0.01));
-    // La fila de stock no cambia (el máximo sin definir sigue como 0).
-    expect(find.textContaining('Mín.: 4   Máx.: 0'), findsOneWidget);
-  });
-
-  testWidgets('el relleno se lee según el estado y no pasa del 100 %', (
-    tester,
-  ) async {
+  testWidgets('aplica la misma escala al relleno y al mínimo', (tester) async {
+    final casos = [
+      ('Aceite', 13.9, 4.0, 'lt', null, 20.0, 'Sobre el mínimo'),
+      ('Aceite de oliva', 11.0, 2.0, 'lt', 0, 20.0, 'Sobre el mínimo'),
+      ('Agua', 57.4, 40.0, 'L', null, 80.0, 'Sobre el mínimo'),
+      ('Harina', 24.0, 20.0, 'kg', null, 30.0, 'Sobre el mínimo'),
+      ('Aguacate', 1.0, 8.0, 'kg', null, 10.0, 'Bajo mínimo'),
+      ('Cebolla', 0.0, 3.0, 'kg', null, 4.0, 'Agotado'),
+      ('Harina al mínimo', 20.0, 20.0, 'kg', null, 25.0, 'En el mínimo'),
+      ('Sin mínimo', 3.0, 0.0, 'paquete', null, 4.0, 'Sobre el mínimo'),
+      ('Sin stock ni mínimo', 0.0, 0.0, 'un', null, 1.0, 'Agotado'),
+    ];
     backend.rutas['GET /insumos'] = (_) => respuesta([
-      _insumo(1, 'Agotado1', actual: '0', maximo: 0),
-      _insumo(2, 'Casi', actual: '3.99', maximo: 0),
-      _insumo(3, 'Igual', actual: '4', maximo: 0),
-      _insumo(4, 'Apenas', actual: '4.01', maximo: 0),
-      _insumo(5, 'Lleno', actual: '50', maximo: 0),
-      _insumo(6, 'Mitad', actual: '2', maximo: 0),
-      _insumo(7, 'Pasado', actual: '30', maximo: 20),
-      _insumo(8, 'SinMinimo', actual: '3', minimo: '0', maximo: 0),
-      _insumo(9, 'MaxMenor', actual: '6', maximo: 3),
+      for (final (i, (nombre, actual, minimo, unidad, maximo, _, _))
+          in casos.indexed)
+        _insumo(
+          i + 1,
+          nombre,
+          actual: actual,
+          minimo: minimo,
+          maximo: maximo,
+          unidad: unidad,
+        ),
     ]);
     await _montar(tester);
-
-    Finder en(String nombre, Finder algo) => find.descendant(
-      of: find
-          .ancestor(of: find.text(nombre), matching: find.byType(InkWell))
-          .first,
-      matching: algo,
-    );
-    final raya = find.byWidgetPredicate(
-      (w) => w.runtimeType.toString() == '_MinimumMark',
-    );
-    // (ancho del relleno / ancho de la barra, color del relleno)
-    (double, Color?) relleno(String nombre) {
-      final caja = en(nombre, find.byKey(const ValueKey('relleno-stock')));
-      final barra = find.ancestor(of: caja, matching: find.byType(Stack)).first;
-      final decoracion =
-          tester.widget<Container>(caja).decoration! as BoxDecoration;
-      return (
-        tester.getSize(caja).width / tester.getSize(barra).width,
-        decoracion.color,
+    for (final (nombre, actual, minimo, _, _, limite, estado) in casos) {
+      final (left, width) = _raya(tester, nombre);
+      expect(left + 1.5, closeTo(width * minimo / limite, .01), reason: nombre);
+      final (parte, color) = _relleno(tester, nombre);
+      expect(parte, closeTo(actual / limite, .001), reason: nombre);
+      expect(
+        color,
+        estado == 'Sobre el mínimo'
+            ? const Color(0xFF2D713C)
+            : PurchasesScreen.red,
+        reason: nombre,
       );
+      expect(_enTarjeta(nombre, find.text(estado)), findsOneWidget);
+      expect(_enTarjeta(nombre, find.text('Escala visual')), findsOneWidget);
     }
-
-    const verde = Color(0xFF3D824B);
-    final rojo = PurchasesScreen.red;
-    expect(relleno('Agotado1').$1, 0);
-    expect(en('Agotado1', raya), findsOneWidget);
-
-    // Bajo el mínimo (o igual): rojo y sin alcanzar la mitad.
-    for (final nombre in ['Casi', 'Igual', 'Mitad']) {
-      final (parte, color) = relleno(nombre);
-      expect(color, rojo, reason: nombre);
-      expect(parte, lessThan(0.5), reason: nombre);
-      expect(parte, greaterThan(0), reason: nombre);
-      expect(en(nombre, find.text('Bajo mínimo')), findsOneWidget);
-    }
-    expect(relleno('Mitad').$1, closeTo(0.25, 0.01));
-
-    // Sobre el mínimo: verde y pasa la raya.
-    final (apenas, colorApenas) = relleno('Apenas');
-    expect(colorApenas, verde);
-    expect(apenas, greaterThan(0.5));
-    expect(en('Apenas', find.text('OK')), findsOneWidget);
-
-    // Nunca más del 100 %.
-    expect(relleno('Lleno'), (1.0, verde));
-    expect(relleno('Pasado').$1, 1.0);
-    expect(en('Pasado', find.text('Sobre máximo')), findsOneWidget);
-
-    // Un máximo que no supera el mínimo se ignora: doble del mínimo.
-    expect(relleno('MaxMenor').$1, closeTo(6 / 8, 0.01));
-
-    // Sin mínimo no hay raya.
-    expect(en('SinMinimo', raya), findsNothing);
-    expect(relleno('SinMinimo').$1, 1.0);
+    expect(find.text('9,9 L por encima del mínimo.'), findsOneWidget);
+    expect(find.text('Faltan 7 kg para alcanzar el mínimo.'), findsOneWidget);
+    expect(find.text('Insumo en el nivel mínimo.'), findsOneWidget);
+    expect(find.text('Sin existencias disponibles.'), findsNWidgets(2));
+    expect(find.textContaining(RegExp(r'Máx\.|Stock máximo')), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('conserva la escala y relee al reconectar sin perder búsqueda', (
+    tester,
+  ) async {
+    final eventos = EventosFalsos()..instalar();
+    addTearDown(eventos.cerrar);
+    await _montar(tester);
+    expect(find.textContaining('respecto al valor previo'), findsNothing);
+    TiempoReal.instance.iniciarSesion();
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'Leche');
+    await tester.pumpAndSettle();
+    expect(find.text('Salsa base'), findsNothing);
+
+    Future<void> publicar(String actual, {bool reconexion = false}) async {
+      backend.rutas['GET /insumos'] = (_) => respuesta([
+        _insumo(1, 'Leche', actual: actual),
+        _insumos[1],
+        _insumos[2],
+      ]);
+      if (reconexion) {
+        final tiempo = TiempoReal.instance;
+        tiempo.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tester.pump();
+        expect(eventos.tieneConexion, isFalse);
+        tiempo.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.pump();
+        eventos.enviar('event: conectado\n\n');
+      } else {
+        eventos.cambio('insumos', '1');
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 701));
+      await tester.pumpAndSettle();
+    }
+
+    await publicar('3.9');
+    expect(_relleno(tester, 'Leche').$1, closeTo(3.9 / 20, .001));
+    expect(find.text('−9 L respecto al valor previo'), findsOneWidget);
+    await publicar('40', reconexion: true);
+    expect(_relleno(tester, 'Leche').$1, closeTo(40 / 50, .001));
+    expect(find.text('+36,1 L respecto al valor previo'), findsOneWidget);
+    expect(find.text('Salsa base'), findsNothing);
+    await publicar('4');
+    expect(_relleno(tester, 'Leche').$1, closeTo(4 / 50, .001));
+    expect(find.text('En el mínimo'), findsOneWidget);
+    expect(find.text('−36 L respecto al valor previo'), findsOneWidget);
+    await publicar('4');
+    expect(find.textContaining('respecto al valor previo'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('la raya sobresale de la barra', (tester) async {
@@ -314,10 +344,7 @@ void main() {
             )
             .first,
       );
-      expect(
-        raya.color,
-        oscuro ? PaletaApp.textoOscuro : const Color(0xFF261B1A),
-      );
+      expect(raya.color, oscuro ? PaletaApp.textoOscuro : Colors.black);
     });
   }
 }

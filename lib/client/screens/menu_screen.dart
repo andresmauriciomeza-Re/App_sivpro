@@ -30,7 +30,6 @@ class _Menu extends StatefulWidget {
 
 class _MenuState extends State<_Menu> with VistaTiempoReal<_Menu> {
   static const Color splashRojo = Color(0xE6C32828);
-  static const Color fondoClaro = Color(0xFFFCF7F5);
 
   // (el índice de la barra de navegación ahora lo maneja AppBottomNav)
   String _filtroActivo = 'Todas';
@@ -331,7 +330,7 @@ class _MenuState extends State<_Menu> with VistaTiempoReal<_Menu> {
     final pal = context.pal;
     final estado = _buildEstado();
     return Scaffold(
-      backgroundColor: pal.fondo(fondoClaro),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: RefreshIndicator(
           color: pal.rojo(splashRojo),

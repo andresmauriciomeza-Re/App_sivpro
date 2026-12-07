@@ -678,7 +678,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     final comprobantes = {for (final pago in pedido.pagos) ?pago.comprobante};
     final metodo = pedido.metodoPago;
     return Scaffold(
-      backgroundColor: pal.fondo(const Color(0xFFFCF7F5)),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: RefreshIndicator(
           color: pal.rojo(splashRojo),

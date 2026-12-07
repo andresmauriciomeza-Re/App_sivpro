@@ -35,7 +35,6 @@ class _Carrito extends StatefulWidget {
 
 class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
   static const Color splashRojo = Color(0xE6C32828);
-  static const Color fondoClaro = Color(0xFFFCF7F5);
 
   /// Catálogo recién cargado para revisar el carrito; null si aún no llega.
   List<ProductoCatalogo>? _catalogo;
@@ -173,7 +172,7 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
         final cart = CartService.instance;
 
         return Scaffold(
-          backgroundColor: context.pal.fondo(fondoClaro),
+          backgroundColor: context.pal.fondoPanel,
           body: SafeArea(
             child: cart.estaVacio
                 ? _buildEmptyState(context)

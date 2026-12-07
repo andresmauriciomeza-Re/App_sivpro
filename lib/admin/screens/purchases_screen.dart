@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import '../../shared/tarjeta_animada.dart';
 import '../../shared/tiempo_real.dart';
 
@@ -21,6 +22,7 @@ import '../../shared/medidas_accion.dart';
 import '../../shared/mensaje_app.dart';
 import '../../shared/modo_oscuro_controller.dart';
 import '../../shared/modulos_moviles.dart';
+import '../../shared/presentacion_perfil.dart';
 import '../../shared/pending_sales_service.dart';
 import '../../shared/search.dart';
 import '../../shared/validators.dart';

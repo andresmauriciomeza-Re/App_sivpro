@@ -269,7 +269,7 @@ class _MisPedidosState extends State<_MisPedidos>
   Widget build(BuildContext context) {
     final pal = context.pal;
     return Scaffold(
-      backgroundColor: pal.fondo(const Color(0xFFFCF7F5)),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

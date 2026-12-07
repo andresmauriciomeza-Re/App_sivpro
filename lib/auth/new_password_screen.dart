@@ -50,9 +50,12 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
   }
 
   void _showMessage(String message, [TipoMensaje tipo = TipoMensaje.error]) {
-    ScaffoldMessenger.of(
-      context,
-    ).mostrarMensaje(message, tipo: tipo, sobreBarraPanel: false);
+    ScaffoldMessenger.of(context).mostrarMensaje(
+      message,
+      tipo: tipo,
+      sobreBarraPanel: false,
+      fondoSuave: true,
+    );
   }
 
   Future<void> _onCambiar() async {

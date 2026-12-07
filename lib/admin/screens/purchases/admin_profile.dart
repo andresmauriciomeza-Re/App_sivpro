@@ -192,27 +192,30 @@ class _ProfileScreenState extends State<ProfileScreen>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text(
-                        'Tu información de contacto',
-                        style: GoogleFonts.poppins(
-                          color: context.pal.secundario(AppColors.muted),
-                          fontSize: 13,
-                        ),
+                      const SizedBox(height: 12),
+                      PerfilIdentidad(
+                        nombre: _usuario?.nombre ?? '',
+                        rol: _auth.rol,
                       ),
-                      const SizedBox(height: 14),
-                      _headerCard(),
                       const SizedBox(height: 12),
                       _fieldsCard(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
+                      const PerfilTitulo('Configuración de la cuenta'),
+                      const SizedBox(height: 8),
                       ValueListenableBuilder<bool>(
                         valueListenable:
                             ModoOscuroController.instance.interruptor,
                         builder: (context, oscuro, _) => TarjetaModoOscuro(
                           oscuro: oscuro,
                           onChanged: ModoOscuroController.instance.alternar,
+                          radio: 16,
                         ),
                       ),
-                      TarjetaCuentaGoogle(bloqueada: _editing || _guardando),
+                      const SizedBox(height: 8),
+                      TarjetaCuentaGoogle(
+                        bloqueada: _editing || _guardando,
+                        radio: 16,
+                      ),
                       BotonRevocarSesiones(bloqueado: _editing || _guardando),
                       const SizedBox(height: 14),
                       _actions(),
@@ -233,221 +236,61 @@ class _ProfileScreenState extends State<ProfileScreen>
     return AppHeader(title: 'La Sirena Pizza', initials: getInitials(nombre));
   }
 
-  Widget _headerCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.pal.tarjeta(Colors.white),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: context.pal.borde(AppColors.profileCardBorder),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: context.pal.rojoBoton(AppColors.red),
-            child: Text(
-              getInitials(_usuario?.nombre ?? ''),
-              style: GoogleFonts.poppins(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _usuario?.nombre ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                    color: context.pal.texto(AppColors.ink),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _usuario?.rol ?? '',
-                  style: GoogleFonts.poppins(
-                    color: context.pal.secundario(AppColors.muted),
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: _guardando
-                ? null
-                : (_editing ? _saveProfile : _startEditing),
-            icon: _guardando
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : Icon(_editing ? Icons.check : Icons.edit_outlined, size: 16),
-            label: Text(
-              _guardando ? 'Guardando' : (_editing ? 'Guardar' : 'Editar'),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: context.pal.rojoBoton(AppColors.red),
-              foregroundColor: Colors.white,
-              shape: const StadiumBorder(),
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-              textStyle: GoogleFonts.poppins(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _fieldsCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      decoration: BoxDecoration(
-        color: context.pal.tarjeta(Colors.white),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: context.pal.borde(AppColors.profileCardBorder),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _field(
-            icon: Icons.person_outline,
-            label: 'Nombre completo',
-            controller: _nameController,
-            keyboardType: TextInputType.text,
-            editable: false,
-          ),
-          const SizedBox(height: 14),
-          _field(
-            icon: Icons.badge_outlined,
-            label: 'Número de documento',
-            controller: _documentController,
-            keyboardType: TextInputType.number,
-            editable: false,
-          ),
-          const SizedBox(height: 14),
-          _field(
-            icon: Icons.badge_outlined,
-            label: 'Tipo de documento',
-            controller: _documentTypeController,
-            keyboardType: TextInputType.text,
-            editable: false,
-          ),
-          const SizedBox(height: 14),
-          _field(
-            icon: Icons.mail_outline,
-            label: 'Correo electrónico',
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            editable: true,
-          ),
-          CorreoPendientePerfil(bloqueado: _editing || _guardando),
-          const SizedBox(height: 14),
-          _field(
-            icon: Icons.phone_outlined,
-            label: 'Número de teléfono',
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            editable: true,
-            inputFormatters: profilePhoneFormatters(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _field({
-    required IconData icon,
-    required String label,
-    required TextEditingController controller,
-    required TextInputType keyboardType,
-    required bool editable,
-    List<TextInputFormatter> inputFormatters = const [],
-  }) {
-    return Column(
+  Widget _fieldsCard() => PerfilTarjeta(
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(
-              icon,
-              color: context.pal.secundario(AppColors.profileLabelIcon),
-              size: 16,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.poppins(
-                color: context.pal.secundario(AppColors.profileLabel),
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+            const PerfilTitulo('Información personal'),
+            PerfilAccionEdicion(
+              editando: _editing,
+              guardando: _guardando,
+              alEditar: _startEditing,
+              alGuardar: _saveProfile,
             ),
           ],
         ),
         const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          enabled: _editing && editable,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          style: GoogleFonts.poppins(
-            color: context.pal.texto(AppColors.ink),
-            fontSize: 14.5,
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: _editing && editable
-                ? context.pal.borde(AppColors.profileFieldFillActive)
-                : context.pal.campo(AppColors.profileFieldFill),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 13,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
-            ),
-          ),
+        PerfilCampo(
+          icono: Icons.person_outline,
+          etiqueta: 'Nombre completo',
+          controller: _nameController,
+        ),
+        PerfilCampo(
+          icono: Icons.badge_outlined,
+          etiqueta: 'Tipo de documento',
+          controller: _documentTypeController,
+        ),
+        PerfilCampo(
+          icono: Icons.badge_outlined,
+          etiqueta: 'Número de documento',
+          controller: _documentController,
+        ),
+        PerfilCampo(
+          icono: Icons.mail_outline,
+          etiqueta: 'Correo electrónico',
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          editable: true,
+          habilitado: _editing && !_guardando,
+        ),
+        CorreoPendientePerfil(bloqueado: _editing || _guardando),
+        PerfilCampo(
+          icono: Icons.phone_outlined,
+          etiqueta: 'Número de teléfono',
+          controller: _phoneController,
+          keyboardType: TextInputType.phone,
+          editable: true,
+          habilitado: _editing && !_guardando,
+          inputFormatters: profilePhoneFormatters(),
         ),
       ],
-    );
-  }
+    ),
+  );
 
   Widget _actions() {
     if (_editing) {

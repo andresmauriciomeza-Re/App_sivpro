@@ -203,6 +203,34 @@ void main() {
     await ModoOscuroController.instance.cambiar(false);
   });
 
+  for (final (rol, pantalla, camposProtegidos) in [
+    ('Cliente', const ProfileScreen(), 0),
+    ('Administrador', const personal.ProfileScreen(), 3),
+    ('Empleado', const personal.ProfileScreen(), 3),
+  ]) {
+    testWidgets('presenta el perfil de $rol a 320 dp con letra al 130 %', (
+      tester,
+    ) async {
+      backend.loginComo(rol);
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta({'usuario': usuarioJson(rol: rol)});
+      await AuthService.instance.login('ana@correo.com', 'Clave1234');
+      await _montar(tester, pantalla, ancho: 320, letra: 1.3);
+      expect(find.text(rol), findsOneWidget);
+      expect(find.text('Información personal'), findsOneWidget);
+      expect(find.text('Configuración de la cuenta'), findsOneWidget);
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+      final campos = tester.widgetList<TextField>(find.byType(TextField));
+      expect(
+        campos.where((campo) => campo.enabled == false),
+        hasLength(camposProtegidos),
+      );
+      expect(campos.where((campo) => campo.enabled == true), hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('el aviso de perfil espera hasta que termine la edición', (
     tester,
   ) async {

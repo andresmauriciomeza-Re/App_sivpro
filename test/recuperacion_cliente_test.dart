@@ -50,6 +50,12 @@ void main() {
         find.text('Ingresa un correo válido y sin espacios.'),
         findsOneWidget,
       );
+      final alerta = tester.widget<SnackBar>(find.byType(SnackBar));
+      final icono = tester.widget<Icon>(
+        find.byIcon(Icons.warning_amber_rounded),
+      );
+      expect(alerta.backgroundColor!.r, greaterThan(alerta.backgroundColor!.g));
+      expect(icono.color!.r, greaterThan(icono.color!.g));
       expect(backend.peticiones, isEmpty);
     });
 
@@ -174,6 +180,15 @@ void main() {
         {'correo': 'ana@correo.com'},
       );
       expect(find.text(_codigoEnviado), findsOneWidget);
+      final confirmacion = tester.widget<SnackBar>(find.byType(SnackBar));
+      final icono = tester.widget<Icon>(
+        find.byIcon(Icons.check_circle_outline),
+      );
+      expect(
+        confirmacion.backgroundColor!.g,
+        greaterThan(confirmacion.backgroundColor!.r),
+      );
+      expect(icono.color!.g, greaterThan(icono.color!.r));
       expect(find.text('Reenviar código en 30 s'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 30));

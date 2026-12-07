@@ -33,6 +33,7 @@ extension MensajesApp on ScaffoldMessengerState {
     String texto, {
     required TipoMensaje tipo,
     bool sobreBarraPanel = true,
+    bool fondoSuave = false,
   }) {
     // El Scaffold ya respeta el borde inferior del teléfono; falta el alto de
     // la barra y su separación mínima.
@@ -41,11 +42,17 @@ extension MensajesApp on ScaffoldMessengerState {
         ? BarraNavegacionAdmin.alto +
               math.max(BarraNavegacionAdmin.separacionMinima - borde, 0)
         : 12.0;
+    final fondo = fondoSuave
+        ? Color.lerp(Colors.white, tipo.color, 0.10)!
+        : tipo.color;
+    final frente = fondoSuave
+        ? Color.lerp(tipo.color, Colors.black, 0.20)!
+        : Colors.white;
     hideCurrentSnackBar();
     showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: tipo.color,
+        backgroundColor: fondo,
         duration: Duration(seconds: tipo.segundos),
         margin: EdgeInsets.fromLTRB(12, 0, 12, inferior),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -53,13 +60,13 @@ extension MensajesApp on ScaffoldMessengerState {
         // Sin límite de líneas: un mensaje del backend nunca se corta.
         content: Row(
           children: [
-            Icon(tipo.icono, color: Colors.white, size: 26),
+            Icon(tipo.icono, color: frente, size: 26),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 texto,
                 style: GoogleFonts.poppins(
-                  color: Colors.white,
+                  color: frente,
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
                   height: 1.35,

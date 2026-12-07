@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../auth/auth_service.dart';
 import '../../network/api_exception.dart';
-import '../../shared/initials.dart';
+import '../../shared/presentacion_perfil.dart';
 import '../../shared/modo_oscuro_controller.dart';
 import '../../shared/tarjeta_cuenta_google.dart';
 import '../../shared/tarjeta_modo_oscuro.dart';
@@ -33,7 +33,6 @@ class _Perfil extends StatefulWidget {
 
 class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
   static const Color splashRojo = Color(0xE6C32828);
-  static const Color fondoClaro = Color(0xFFFCF7F5);
 
   late final TextEditingController _nombreController;
   late final TextEditingController _correoController;
@@ -171,7 +170,7 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(fondoClaro),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -182,178 +181,19 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                 'Mi Perfil',
                 style: GoogleFonts.montserrat(
                   fontSize: 26,
+                  fontWeight: FontWeight.w700,
                   color: context.pal.texto(Colors.black87),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Tu información de cuenta',
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  color: context.pal.texto(Colors.black),
-                  fontWeight: FontWeight.w600,
-                ),
+              const SizedBox(height: 12),
+              PerfilIdentidad(
+                nombre: _nombreController.text,
+                rol: AuthService.instance.rol,
               ),
-              const SizedBox(height: 20),
-
-              // ------------------------------------------------
-              // Tarjeta de avatar + nombre
-              // ------------------------------------------------
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: context.pal.tarjeta(Colors.white),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: splashRojo,
-                      child: Text(
-                        _nombreController.text.isNotEmpty
-                            ? getInitials(_nombreController.text)
-                            : '?',
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _nombreController.text,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: context.pal.texto(Colors.black87),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                onPressed: _guardando
-                                    ? null
-                                    : (_editando
-                                          ? _guardarPerfil
-                                          : _iniciarEdicion),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: context.pal.texto(
-                                    Colors.black,
-                                  ),
-                                  side: BorderSide(
-                                    color: context.pal.borde(Colors.black12),
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                ),
-                                icon: Icon(
-                                  _guardando
-                                      ? Icons.hourglass_top
-                                      : (_editando ? Icons.check : Icons.edit),
-                                  size: 16,
-                                ),
-                                label: Text(
-                                  _guardando
-                                      ? 'Guardando'
-                                      : (_editando ? 'Guardar' : 'Editar'),
-                                  style: GoogleFonts.poppins(fontSize: 12),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.pal.campo(Colors.white),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              _usuario?.rol ?? '',
-                              style: GoogleFonts.poppins(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: context.pal.texto(Colors.black),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // ------------------------------------------------
-              // Datos de la cuenta
-              // ------------------------------------------------
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: context.pal.tarjeta(Colors.white),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _campoLabel(Icons.person_outline, 'Nombre'),
-                    const SizedBox(height: 6),
-                    _campoTexto(_nombreController.text),
-                    const SizedBox(height: 16),
-                    _campoLabel(Icons.badge_outlined, 'Tipo de documento'),
-                    const SizedBox(height: 6),
-                    _campoTexto(_usuario?.tipoDocumento ?? ''),
-                    const SizedBox(height: 16),
-
-                    _campoLabel(Icons.badge_outlined, 'Número de documento'),
-                    const SizedBox(height: 6),
-                    _campoTexto(_usuario?.numeroDocumento ?? ''),
-                    const SizedBox(height: 16),
-
-                    _campoLabel(Icons.email_outlined, 'Correo electrónico'),
-                    const SizedBox(height: 6),
-                    _campoEditable(
-                      _correoController,
-                      keyboardType: TextInputType.emailAddress,
-                      maxLength: 60,
-                    ),
-                    CorreoPendientePerfil(bloqueado: _editando || _guardando),
-                    const SizedBox(height: 16),
-
-                    _campoLabel(Icons.phone_outlined, 'Teléfono'),
-                    const SizedBox(height: 6),
-                    _campoEditable(
-                      _telefonoController,
-                      keyboardType: TextInputType.phone,
-                      maxLength: 15,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(15),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 12),
+              _datosPersonales(),
+              const SizedBox(height: 14),
+              const PerfilTitulo('Configuración de la cuenta'),
               const SizedBox(height: 8),
               ValueListenableBuilder<bool>(
                 valueListenable: ModoOscuroController.instance.interruptor,
@@ -361,9 +201,9 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                   oscuro: oscuro,
                   onChanged: ModoOscuroController.instance.alternar,
                   radio: 16,
-                  bordeEnClaro: false,
                 ),
               ),
+              const SizedBox(height: 8),
               TarjetaCuentaGoogle(
                 bloqueada: _editando || _guardando,
                 radio: 16,
@@ -412,57 +252,54 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                 const SizedBox(height: 12),
               ],
 
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          noAnimationRoute(const MenuScreen()),
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.pal.texto(Colors.black87),
-                        side: BorderSide(
-                          color: context.pal.borde(Colors.black12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pushReplacement(
+                        context,
+                        noAnimationRoute(const MenuScreen()),
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.pal.texto(Colors.black87),
+                      side: BorderSide(
+                        color: context.pal.borde(Colors.black12),
                       ),
-                      icon: const Icon(Icons.arrow_back, size: 16),
-                      label: Text(
-                        'Volver al menú',
-                        style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: Text(
+                      'Volver al menú',
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _cerrarSesion,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: context.pal.texto(Colors.black),
-                        side: BorderSide(
-                          color: context.pal.borde(Colors.black12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _cerrarSesion,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.pal.rojo(splashRojo),
+                      side: BorderSide(
+                        color: context.pal.borde(Colors.black12),
                       ),
-                      icon: const Icon(Icons.logout, size: 16),
-                      label: Text(
-                        'Cerrar sesión',
-                        style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout, size: 16),
+                    label: Text(
+                      'Cerrar sesión',
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -476,73 +313,64 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
     );
   }
 
-  Widget _campoLabel(IconData icon, String texto) {
-    return Row(
+  Widget _datosPersonales() => PerfilTarjeta(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 14, color: context.pal.texto(Colors.black)),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            texto,
-            style: GoogleFonts.poppins(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: context.pal.secundario(Colors.black54),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const PerfilTitulo('Información personal'),
+            PerfilAccionEdicion(
+              editando: _editando,
+              guardando: _guardando,
+              alEditar: _iniciarEdicion,
+              alGuardar: _guardarPerfil,
             ),
-          ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        PerfilCampo(
+          icono: Icons.person_outline,
+          etiqueta: 'Nombre',
+          valor: _nombreController.text,
+        ),
+        PerfilCampo(
+          icono: Icons.badge_outlined,
+          etiqueta: 'Tipo de documento',
+          valor: _usuario?.tipoDocumento ?? '',
+        ),
+        PerfilCampo(
+          icono: Icons.badge_outlined,
+          etiqueta: 'Número de documento',
+          valor: _usuario?.numeroDocumento ?? '',
+        ),
+        PerfilCampo(
+          icono: Icons.email_outlined,
+          etiqueta: 'Correo electrónico',
+          controller: _correoController,
+          keyboardType: TextInputType.emailAddress,
+          maxLength: 60,
+          editable: true,
+          habilitado: _editando && !_guardando,
+        ),
+        CorreoPendientePerfil(bloqueado: _editando || _guardando),
+        PerfilCampo(
+          icono: Icons.phone_outlined,
+          etiqueta: 'Teléfono',
+          controller: _telefonoController,
+          keyboardType: TextInputType.phone,
+          maxLength: 15,
+          editable: true,
+          habilitado: _editando && !_guardando,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(15),
+          ],
         ),
       ],
-    );
-  }
-
-  Widget _campoTexto(String valor) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: context.pal.campo(const Color(0xFFF2F2F2)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        valor,
-        style: GoogleFonts.poppins(
-          fontSize: 13.5,
-          color: context.pal.secundario(Colors.black54),
-        ),
-      ),
-    );
-  }
-
-  Widget _campoEditable(
-    TextEditingController controller, {
-    required TextInputType keyboardType,
-    required int maxLength,
-    List<TextInputFormatter> inputFormatters = const [],
-  }) {
-    return TextField(
-      controller: controller,
-      enabled: _editando,
-      keyboardType: keyboardType,
-      maxLength: maxLength,
-      inputFormatters: inputFormatters,
-      style: GoogleFonts.poppins(
-        fontSize: 13.5,
-        color: context.pal.texto(Colors.black87),
-      ),
-      decoration: InputDecoration(
-        // Sin el contador "31/60": el límite de maxLength se mantiene.
-        counterText: '',
-        filled: true,
-        fillColor: context.pal.campo(const Color(0xFFF2F2F2)),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

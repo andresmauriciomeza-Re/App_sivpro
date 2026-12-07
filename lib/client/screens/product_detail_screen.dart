@@ -272,7 +272,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     final maximo = _maximo;
 
     return Scaffold(
-      backgroundColor: pal.fondo(const Color(0xFFFCF7F5)),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
