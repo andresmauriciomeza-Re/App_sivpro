@@ -27,16 +27,27 @@ automático en lecturas operativas. Las consultas de perfil y SSE responden
 `404`. La subida y el registro de comprobantes tampoco figuran entre las
 rutas admitidas por ese lanzador.
 
-Coordina con el equipo del backend un servidor local de escritura con
-fixtures desechables antes de modificar permisos, contratos, vínculos o
-pagos. El servidor aislado debe usar su propia base y un proveedor de
-archivos simulado para poder verificar los errores de subida sin contactar
-Cloudinary. Con ese servidor comprobado, revocación puede habilitarse
-en una compilación debug del piloto usando
-`SIVPRO_REVOCACION_HABILITADA=true`. Si el servidor aislado escucha en
-otro puerto del PC, cambia el destino del túnel USB manteniendo el
-puerto 3001 del dispositivo. Para probar Google deshabilitado, recompila
-con `GOOGLE_SIGN_IN_ENABLED=false`.
+### Piloto de seguridad
+
+El servidor local de seguridad usa el puerto 3002, la marca
+`seguridad-3841` y una base sintética independiente. Para un emulador,
+sustituye `127.0.0.1` por `10.0.2.2`. En un dispositivo USB usa el mismo
+puerto en los dos extremos del túnel.
+
+```powershell
+curl.exe -fsS -i http://127.0.0.1:3002/api/health
+flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://127.0.0.1:3002/api --dart-define=SIVPRO_PILOT_HEADER=seguridad-3841 --dart-define=SIVPRO_BREB_EJEMPLOS=true --dart-define=GOOGLE_SIGN_IN_ENABLED=false --dart-define=SIVPRO_REVOCACION_HABILITADA=true
+adb reverse tcp:3002 tcp:3002
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb shell am start -n com.example.sivpro_app/.MainActivity
+```
+
+Verifica que salud devuelva `200` con `X-SIVPRO-Piloto: seguridad-3841`.
+La revocación solo se habilita en debug contra este piloto. Google se
+mantiene deshabilitado en el puerto 3002. Coordina con el equipo del backend
+el momento de las pruebas que cambian permisos, contratos o pagos de las
+cuentas sintéticas. Para los comprobantes usa el proveedor de ensayo de
+ese servidor.
 
 ### Transferencias Bre-B
 

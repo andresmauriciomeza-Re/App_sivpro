@@ -69,6 +69,8 @@ class CartService extends ChangeNotifier {
   static final CartService instance = CartService._();
 
   final List<CartItem> _items = [];
+  int _revision = 0;
+  int get revision => _revision;
   List<CartItem> get items => List.unmodifiable(_items);
 
   int get totalArticulos => _items.fold(0, (s, i) => s + i.cantidad);
@@ -106,6 +108,7 @@ class CartService extends ChangeNotifier {
           ),
       ];
     }
+    _revision++;
     notifyListeners();
   }
 
@@ -117,16 +120,19 @@ class CartService extends ChangeNotifier {
     } else {
       _items[index].cantidad = cantidad;
     }
+    _revision++;
     notifyListeners();
   }
 
   void removeItem(String id) {
     _items.removeWhere((i) => i.id == id);
+    _revision++;
     notifyListeners();
   }
 
   void clear() {
     _items.clear();
+    _revision++;
     notifyListeners();
   }
 }

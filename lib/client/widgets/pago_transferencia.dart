@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../config/api_config.dart';
+import '../../network/api_exception.dart';
 import '../../shared/mensaje_app.dart';
 import '../../theme/paleta_app.dart';
 import '../services/comprobantes.dart';
@@ -247,6 +248,296 @@ class TarjetaCuentaDestino extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Vista y exportación explícita de un comprobante obtenido con la sesión.
+class VistaComprobantePrivado extends StatefulWidget {
+  const VistaComprobantePrivado({
+    super.key,
+    required this.referencia,
+    this.altoMaximo = 224,
+    this.etiquetaPdf = 'Abrir comprobante (PDF)',
+  });
+  final String referencia;
+  final double altoMaximo;
+  final String etiquetaPdf;
+
+  @override
+  State<VistaComprobantePrivado> createState() =>
+      _VistaComprobantePrivadoState();
+}
+
+class _VistaComprobantePrivadoState extends State<VistaComprobantePrivado> {
+  Future<ComprobantePrivado>? _carga;
+  MemoryImage? _imagen;
+  bool _guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Comprobantes.cambios.addListener(_retirar);
+    _carga = _cargar();
+  }
+
+  @override
+  void didUpdateWidget(VistaComprobantePrivado anterior) {
+    super.didUpdateWidget(anterior);
+    if (anterior.referencia != widget.referencia) {
+      Comprobantes.olvidarImagen(_imagen);
+      _imagen = null;
+      _carga = _cargar();
+    }
+  }
+
+  Future<ComprobantePrivado> _cargar() async {
+    final referencia = widget.referencia;
+    final archivo = await Comprobantes.descargar(referencia);
+    archivo.comprobarAcceso();
+    if (!mounted || referencia != widget.referencia) {
+      throw ApiException.sesionCambiada;
+    }
+    if (!archivo.esPdf) _imagen = Comprobantes.imagen(archivo.bytes);
+    return archivo;
+  }
+
+  void _retirar() {
+    Comprobantes.olvidarImagen(_imagen);
+    setState(() {
+      _imagen = null;
+      _carga = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    Comprobantes.cambios.removeListener(_retirar);
+    Comprobantes.olvidarImagen(_imagen);
+    super.dispose();
+  }
+
+  Future<void> _guardar() async {
+    if (_guardando) return;
+    setState(() => _guardando = true);
+    try {
+      await Comprobantes.guardar(widget.referencia);
+    } on ApiException catch (error) {
+      if (mounted && error.code != 'SESION_CAMBIADA_LOCAL') {
+        ScaffoldMessenger.of(
+          context,
+        ).mostrarMensaje(error.message, tipo: TipoMensaje.error);
+      }
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  void _abrirPdf(ComprobantePrivado archivo) {
+    final tema = Theme.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (_) => Theme(
+        data: tema,
+        child: _VistaPdfPrivado(archivo: archivo),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_carga == null) return const Text('Comprobante no disponible.');
+    return FutureBuilder<ComprobantePrivado>(
+      future: _carga,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            height: 96,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final archivo = snapshot.data;
+        if (archivo == null) {
+          final error = snapshot.error;
+          final estado = error is ApiException ? error.statusCode : null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                error is ApiException
+                    ? error.message
+                    : 'No se pudo cargar el comprobante.',
+              ),
+              if (estado != 401 && estado != 403 && estado != 404)
+                TextButton(
+                  onPressed: () {
+                    final carga = _cargar();
+                    setState(() {
+                      _carga = carga;
+                    });
+                  },
+                  child: const Text('Reintentar'),
+                ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (archivo.esPdf)
+              TextButton.icon(
+                onPressed: () => _abrirPdf(archivo),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: Text(widget.etiquetaPdf),
+              )
+            else if (_imagen case final imagen?)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: widget.altoMaximo),
+                  child: Image(
+                    image: imagen,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Comprobante de pago',
+                    errorBuilder: (_, _, _) =>
+                        const Text('No se pudo mostrar el comprobante.'),
+                  ),
+                ),
+              ),
+            TextButton.icon(
+              onPressed: _guardando ? null : _guardar,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Descargar comprobante'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _VistaPdfPrivado extends StatefulWidget {
+  const _VistaPdfPrivado({required this.archivo});
+  final ComprobantePrivado archivo;
+
+  @override
+  State<_VistaPdfPrivado> createState() => _VistaPdfPrivadoState();
+}
+
+class _VistaPdfPrivadoState extends State<_VistaPdfPrivado> {
+  Future<int>? _carga;
+  MemoryImage? _imagen;
+  int _pagina = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Comprobantes.cambios.addListener(_cerrarAcceso);
+    _carga = _mostrarPagina(0);
+  }
+
+  void _cerrarAcceso() {
+    Comprobantes.olvidarImagen(_imagen);
+    setState(() {
+      _imagen = null;
+      _carga = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  Future<int> _mostrarPagina(int pagina) async {
+    final render = await Comprobantes.renderizarPdf(widget.archivo, pagina);
+    widget.archivo.comprobarAcceso();
+    if (!mounted) throw ApiException.sesionCambiada;
+    Comprobantes.olvidarImagen(_imagen);
+    _imagen = Comprobantes.imagen(render.bytes);
+    _pagina = pagina;
+    return render.paginas;
+  }
+
+  @override
+  void dispose() {
+    Comprobantes.cambios.removeListener(_cerrarAcceso);
+    Comprobantes.olvidarImagen(_imagen);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Comprobante (PDF)'),
+    backgroundColor: context.pal.tarjeta(Colors.white),
+    scrollable: true,
+    content: FutureBuilder<int>(
+      future: _carga,
+      builder: (_, snapshot) {
+        if (_carga == null) return const Text('Comprobante no disponible.');
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            height: 96,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final paginas = snapshot.data;
+        final imagen = _imagen;
+        if (paginas == null || imagen == null) {
+          final error = snapshot.error;
+          return Text(
+            error is ApiException
+                ? error.message
+                : 'No se pudo mostrar el PDF.',
+          );
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image(
+              image: imagen,
+              semanticLabel: 'Página ${_pagina + 1} del comprobante',
+            ),
+            if (paginas > 1)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Página anterior',
+                    onPressed: _pagina == 0
+                        ? null
+                        : () {
+                            final carga = _mostrarPagina(_pagina - 1);
+                            setState(() {
+                              _carga = carga;
+                            });
+                          },
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text('${_pagina + 1} / $paginas'),
+                  IconButton(
+                    tooltip: 'Página siguiente',
+                    onPressed: _pagina + 1 >= paginas
+                        ? null
+                        : () {
+                            final carga = _mostrarPagina(_pagina + 1);
+                            setState(() {
+                              _carga = carga;
+                            });
+                          },
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+          ],
+        );
+      },
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cerrar'),
+      ),
+    ],
+  );
 }
 
 /// "Sube tu recibo": adjuntar, ver el avance de la subida y quitarlo.

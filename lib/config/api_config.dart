@@ -21,19 +21,25 @@ class ApiConfig {
 
   static const encabezadoPiloto = String.fromEnvironment('SIVPRO_PILOT_HEADER');
 
-  static const esPilotoLocal =
-      encabezadoPiloto == 'personal-374' &&
-      (baseUrl == 'http://127.0.0.1:3001/api' ||
-          baseUrl == 'http://10.0.2.2:3001/api');
+  static const _destinoSeguridad =
+      baseUrl == 'http://127.0.0.1:3002/api' ||
+      baseUrl == 'http://10.0.2.2:3002/api';
 
-  /// Se activa explícitamente en las compilaciones contra el backend local.
-  static const bool googleSignInEnabled = bool.fromEnvironment(
-    'GOOGLE_SIGN_IN_ENABLED',
-  );
+  static const esPilotoSeguridad =
+      _destinoSeguridad && encabezadoPiloto == 'seguridad-3841';
+
+  static const esPilotoLocal =
+      esPilotoSeguridad ||
+      (encabezadoPiloto == 'personal-374' &&
+          (baseUrl == 'http://127.0.0.1:3001/api' ||
+              baseUrl == 'http://10.0.2.2:3001/api'));
+
+  static const googleSignInEnabled =
+      !_destinoSeguridad && bool.fromEnvironment('GOOGLE_SIGN_IN_ENABLED');
 
   static const revocacionHabilitada =
       kDebugMode &&
-      esPilotoLocal &&
+      esPilotoSeguridad &&
       bool.fromEnvironment('SIVPRO_REVOCACION_HABILITADA');
 
   /// Render gratuito puede tardar casi un minuto en despertar.

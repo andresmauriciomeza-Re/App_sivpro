@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -418,5 +421,244 @@ class _DialogoContrasenaState extends State<_DialogoContrasena> {
         FilledButton(onPressed: _confirmar, child: Text(widget.accion)),
       ],
     ),
+  );
+}
+
+/// Acción compartida por los perfiles para retomar la verificación pendiente.
+class CorreoPendientePerfil extends StatelessWidget {
+  const CorreoPendientePerfil({super.key, required this.bloqueado});
+  final bool bloqueado;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthService.instance;
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        final solicitud = auth.solicitudCorreo;
+        if (solicitud == null) return const SizedBox.shrink();
+        return TextButton(
+          onPressed: bloqueado
+              ? null
+              : () => mostrarCambioCorreo(context, solicitud.correo),
+          child: const Text('Verificar correo pendiente'),
+        );
+      },
+    );
+  }
+}
+
+Future<void> mostrarCambioCorreo(BuildContext context, String correo) async {
+  final auth = AuthService.instance;
+  final revision = auth.revisionSesion;
+  final destino = correo.trim().toLowerCase();
+  final actual = auth.solicitudCorreo;
+  if (actual?.correo != destino) {
+    final contrasena = await _pedirClaveCorreo(context, reenviar: false);
+    if (!context.mounted ||
+        contrasena == null ||
+        auth.revisionSesion != revision) {
+      return;
+    }
+    await auth.solicitarCambioCorreo(destino, contrasena);
+  }
+  if (!context.mounted || auth.revisionSesion != revision) return;
+  final solicitud = auth.solicitudCorreo;
+  if (solicitud == null) return;
+  final tema = Theme.of(context);
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => Theme(
+      data: tema,
+      child: _DialogoCodigoCorreo(solicitud: solicitud),
+    ),
+  );
+}
+
+Future<String?> _pedirClaveCorreo(
+  BuildContext context, {
+  required bool reenviar,
+}) {
+  final tema = Theme.of(context);
+  return showDialog<String>(
+    context: context,
+    builder: (_) => Theme(
+      data: tema,
+      child: _DialogoContrasena(
+        titulo: reenviar ? 'Reenviar código' : 'Cambiar correo electrónico',
+        mensaje:
+            'Confirma tu contraseña actual para enviar un código al nuevo correo.',
+        accion: 'Enviar código',
+      ),
+    ),
+  );
+}
+
+class _DialogoCodigoCorreo extends StatefulWidget {
+  const _DialogoCodigoCorreo({required this.solicitud});
+  final SolicitudCorreo solicitud;
+
+  @override
+  State<_DialogoCodigoCorreo> createState() => _DialogoCodigoCorreoState();
+}
+
+class _DialogoCodigoCorreoState extends State<_DialogoCodigoCorreo> {
+  final _auth = AuthService.instance;
+  late final int _revision = _auth.revisionSesion;
+  late SolicitudCorreo _solicitud = widget.solicitud;
+  final _formulario = GlobalKey<FormState>();
+  final _codigo = TextEditingController();
+  Timer? _temporizador;
+  bool _ocupado = false;
+  bool _reenviar = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _auth.addListener(_alCambiarSesion);
+    _programarVencimiento();
+  }
+
+  void _programarVencimiento() {
+    _temporizador?.cancel();
+    final restante = _solicitud.vence.difference(DateTime.now());
+    _reenviar = restante <= Duration.zero;
+    if (!_reenviar) {
+      _temporizador = Timer(restante, () => setState(() => _reenviar = true));
+    }
+  }
+
+  void _alCambiarSesion() {
+    if (_auth.revisionSesion == _revision) return;
+    _codigo.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _auth.removeListener(_alCambiarSesion);
+    _temporizador?.cancel();
+    _codigo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmar() async {
+    if (_ocupado ||
+        _reenviar ||
+        _auth.revisionSesion != _revision ||
+        !_formulario.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _ocupado = true;
+      _error = null;
+    });
+    try {
+      await _auth.confirmarCambioCorreo(_solicitud, _codigo.text);
+    } on ApiException catch (error) {
+      if (!mounted || _auth.revisionSesion != _revision) return;
+      setState(() {
+        _error = error.message;
+        _reenviar =
+            error.code == 'CAMBIO_CORREO_INTENTOS_AGOTADOS' || _reenviar;
+      });
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _reenviarCodigo() async {
+    if (_ocupado || _auth.revisionSesion != _revision) return;
+    setState(() {
+      _ocupado = true;
+      _error = null;
+    });
+    try {
+      final contrasena = await _pedirClaveCorreo(context, reenviar: true);
+      if (!mounted || contrasena == null || _auth.revisionSesion != _revision) {
+        return;
+      }
+      final nueva = await _auth.solicitarCambioCorreo(
+        _solicitud.correo,
+        contrasena,
+      );
+      if (!mounted) return;
+      setState(() {
+        _solicitud = nueva;
+        _codigo.clear();
+        _programarVencimiento();
+      });
+    } on ApiException catch (error) {
+      if (!mounted || _auth.revisionSesion != _revision) return;
+      setState(() {
+        _error = error.message;
+        if (error.code == 'CAMBIO_CORREO_ENVIO_FALLIDO') _reenviar = true;
+      });
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Verificar correo'),
+    backgroundColor: context.pal.tarjeta(Colors.white),
+    scrollable: true,
+    content: Form(
+      key: _formulario,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Cambio pendiente a ${_solicitud.correo}. El correo actual sigue activo.',
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _codigo,
+            enabled: !_ocupado && !_reenviar,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Código de verificación',
+            ),
+            validator: (valor) =>
+                valor?.length == 6 ? null : 'Ingresa los seis dígitos.',
+            onFieldSubmitted: (_) => _confirmar(),
+          ),
+          if (_error != null || _reenviar)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error ?? 'El código venció. Solicita uno nuevo.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _ocupado ? null : () => Navigator.of(context).pop(),
+        child: const Text('Más tarde'),
+      ),
+      TextButton(
+        onPressed: _ocupado ? null : _reenviarCodigo,
+        child: const Text('Reenviar código'),
+      ),
+      FilledButton(
+        onPressed: _ocupado || _reenviar ? null : _confirmar,
+        child: const Text('Confirmar correo'),
+      ),
+    ],
   );
 }

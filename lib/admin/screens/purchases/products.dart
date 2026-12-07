@@ -93,11 +93,15 @@ class _Product {
   final String? purchaseUnit;
   final int? unitsPerPackage;
 
-  bool get isPizza =>
-      category.toLowerCase().contains('pizza') ||
-      stockParts != null ||
-      availableMedium != null ||
-      availableLarge != null;
+  bool get isPizza {
+    final categoria = category.trim().toLowerCase();
+    if (categoria.isNotEmpty) return categoria.contains('pizza');
+
+    // Los catálogos anteriores pueden omitir el nombre de la categoría.
+    return stockParts != null ||
+        availableMedium != null ||
+        availableLarge != null;
+  }
 
   factory _Product.fromApi(ProductoGestion product) => _Product(
     id: product.idProducto.toString(),

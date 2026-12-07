@@ -18,15 +18,10 @@ String? loginPasswordValidator(String? value) {
   return null;
 }
 
-/// Perfil: formato de correo válido, sin restricción de dominio (máx. 255).
+/// Correo nuevo del perfil, con las mismas reglas del registro.
 String? profileEmailValidator(String? value) {
-  final email = value?.trim() ?? '';
-  if (email.isEmpty) return 'El correo es obligatorio';
-  if (email.length > 255) return 'El correo es demasiado largo';
-  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
-    return 'Ingresa un correo válido';
-  }
-  return null;
+  if (value == null || value.trim().isEmpty) return 'El correo es obligatorio';
+  return emailValidator(value);
 }
 
 /// Perfil: solo dígitos, de 7 a 15 (misma regla que el backend).

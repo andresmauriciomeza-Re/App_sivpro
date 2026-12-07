@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../network/api_client.dart';
@@ -23,37 +25,221 @@ class ComprobanteSubido {
   final String nombre;
 }
 
-/// Comprobantes de pago: validación local, selección y subida.
+class ComprobantePrivado {
+  const ComprobantePrivado._(
+    this.bytes,
+    this.mime,
+    this._sesion,
+    this._generacion,
+  );
+  final Uint8List bytes;
+  final String mime;
+  final int? _sesion;
+  final int _generacion;
+
+  bool get esPdf => mime == 'application/pdf';
+  String get extension =>
+      mime.split('/').last == 'jpeg' ? 'jpg' : mime.split('/').last;
+
+  void comprobarAcceso() => Comprobantes._comprobar(_sesion, _generacion);
+}
+
+/// Comprobantes de pago: validación, carga y acceso privado.
 abstract final class Comprobantes {
   static const int maximoBytes = 5 * 1024 * 1024;
 
   static const String tipoInvalido =
       'Usa una imagen JPG, PNG o WEBP, o un PDF.';
   static const String muyGrande = 'El archivo supera el máximo de 5 MB.';
-  static final _imagenes = <NetworkImage>{};
+  static final _imagenes = <MemoryImage>{};
+  static final _cambios = ValueNotifier<int>(0);
+  static ValueListenable<int> get cambios => _cambios;
+  static const _pdf = MethodChannel('sivpro/comprobantes');
+  static final _rutaPrivada = RegExp(
+    r'^/api/comprobantes/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$',
+  );
+  static bool _selectorActivo = false;
 
-  static Uri? enlace(String url) {
-    final uri = Uri.tryParse(url);
+  /// Conserva solo la referencia. El origen que devuelve la API nunca se usa
+  /// para enviar tokens o descargar archivos.
+  static String? referencia(String valor) {
+    final uri = Uri.tryParse(valor);
     if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) {
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasAuthority
+            ? uri.scheme != 'https' || uri.host.isEmpty
+            : uri.hasScheme)) {
       return null;
     }
-    return uri;
+    return _rutaPrivada.hasMatch(uri.path) ? uri.path : null;
   }
 
-  static ImageProvider imagen(String url) {
-    final imagen = NetworkImage(url);
+  static Future<ComprobantePrivado> descargar(String valor) async {
+    final ruta = referencia(valor);
+    if (ruta == null) throw const ApiException('Comprobante no disponible.');
+    final api = ApiClient.instance;
+    final sesion = api.revisionSesion;
+    final generacion = _cambios.value;
+    try {
+      return await _descargarConPermiso(api, ruta, sesion, generacion);
+    } on ApiException catch (error) {
+      if (error.statusCode != 410 ||
+          error.code != 'COMPROBANTE_ACCESO_VENCIDO') {
+        rethrow;
+      }
+      _comprobar(sesion, generacion);
+      return _descargarConPermiso(api, ruta, sesion, generacion);
+    }
+  }
+
+  static Future<ComprobantePrivado> _descargarConPermiso(
+    ApiClient api,
+    String ruta,
+    int? sesion,
+    int generacion,
+  ) async {
+    final acceso = await api.get(ruta.substring(4));
+    _comprobar(sesion, generacion);
+    final url = acceso is Map<String, dynamic> ? acceso['url'] : null;
+    final vigencia = acceso is Map<String, dynamic>
+        ? acceso['vigencia_segundos']
+        : null;
+    final uri = url is String ? Uri.tryParse(url) : null;
+    if (uri == null ||
+        uri.hasAuthority ||
+        uri.hasScheme ||
+        uri.hasFragment ||
+        uri.path != '$ruta/archivo' ||
+        uri.queryParametersAll.length != 1 ||
+        uri.queryParametersAll['permiso']?.length != 1 ||
+        !RegExp(
+          r'^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$',
+        ).hasMatch(uri.queryParameters['permiso'] ?? '') ||
+        vigencia is! int ||
+        vigencia <= 0) {
+      throw const ApiException(
+        'El servidor no autorizó la descarga del comprobante.',
+      );
+    }
+    final respuesta = await api.descargarArchivo(
+      uri.toString().substring(4),
+      maximoBytes: maximoBytes,
+    );
+    _comprobar(sesion, generacion);
+    final mime = tipoDe(respuesta.bytes);
+    if (mime == null ||
+        mime != respuesta.mime ||
+        _errorDe(respuesta.bytes, mime) != null) {
+      throw const ApiException(
+        'El comprobante recibido tiene un formato inválido.',
+      );
+    }
+    return ComprobantePrivado._(respuesta.bytes, mime, sesion, generacion);
+  }
+
+  static void _comprobar(int? sesion, int generacion) {
+    ApiClient.instance.comprobarSesion(sesion);
+    if (generacion != _cambios.value) throw ApiException.sesionCambiada;
+  }
+
+  static MemoryImage imagen(Uint8List bytes) {
+    final imagen = MemoryImage(bytes);
     _imagenes.add(imagen);
     return imagen;
   }
 
-  static void limpiarCache() {
-    for (final imagen in _imagenes) {
-      PaintingBinding.instance.imageCache.evict(imagen);
+  static void olvidarImagen(MemoryImage? imagen) {
+    if (imagen != null && _imagenes.remove(imagen)) {
+      PaintingBinding.instance.imageCache.evict(imagen, includeLive: true);
     }
-    _imagenes.clear();
+  }
+
+  static void limpiarCache() {
+    for (final imagen in _imagenes.toList()) {
+      olvidarImagen(imagen);
+    }
+    _cambios.value++;
+    if (!_selectorActivo) unawaited(_limpiarSelector());
+  }
+
+  static Future<void> _limpiarSelector() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
+    try {
+      await FilePicker.platform.clearTemporaryFiles();
+    } catch (_) {
+      // El selector nativo puede no estar disponible al cerrar la sesión.
+    }
+  }
+
+  static bool _exportando = false;
+
+  static Future<void> guardar(String referencia) async {
+    if (_exportando) return;
+    _exportando = true;
+    try {
+      final archivo = await descargar(referencia);
+      archivo.comprobarAcceso();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final elegido = await _pdf.invokeMethod<bool>('elegirDestino', {
+          'mime': archivo.mime,
+          'nombre': 'comprobante.${archivo.extension}',
+        });
+        try {
+          if (elegido != true) return;
+          // El selector puede permanecer abierto mientras cambia la autorización.
+          archivo.comprobarAcceso();
+          final vigente = await descargar(referencia);
+          vigente.comprobarAcceso();
+          await _pdf.invokeMethod<void>('escribirDestino', vigente.bytes);
+        } finally {
+          await _pdf.invokeMethod<void>('limpiarDestino');
+        }
+      } else {
+        await FilePicker.platform.saveFile(
+          fileName: 'comprobante.${archivo.extension}',
+          bytes: archivo.bytes,
+        );
+      }
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException('No se pudo guardar el comprobante.');
+    } finally {
+      _exportando = false;
+    }
+  }
+
+  static Future<({Uint8List bytes, int paginas})> renderizarPdf(
+    ComprobantePrivado archivo,
+    int pagina,
+  ) async {
+    archivo.comprobarAcceso();
+    final Map<String, Object?>? respuesta;
+    try {
+      respuesta = await _pdf.invokeMapMethod<String, Object?>('pagina', {
+        'bytes': archivo.bytes,
+        'pagina': pagina,
+      });
+    } on PlatformException {
+      throw const ApiException('No se pudo mostrar el PDF.');
+    } on MissingPluginException {
+      throw const ApiException(
+        'La vista previa de PDF no está disponible en este dispositivo.',
+      );
+    }
+    archivo.comprobarAcceso();
+    final bytes = respuesta?['bytes'];
+    final paginas = respuesta?['paginas'];
+    if (bytes is! Uint8List || paginas is! int || pagina >= paginas) {
+      throw const ApiException('No se pudo mostrar el PDF.');
+    }
+    return (bytes: bytes, paginas: paginas);
   }
 
   /// Selector del archivo (galería o archivos); las pruebas lo reemplazan.
@@ -62,6 +248,17 @@ abstract final class Comprobantes {
   static Future<ArchivoComprobante?> Function() elegir = _elegirArchivo;
 
   static Future<ArchivoComprobante?> _elegirArchivo() async {
+    if (_selectorActivo) return null;
+    _selectorActivo = true;
+    try {
+      return await _leerSeleccion();
+    } finally {
+      await _limpiarSelector();
+      _selectorActivo = false;
+    }
+  }
+
+  static Future<ArchivoComprobante?> _leerSeleccion() async {
     final resultado = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
@@ -205,8 +402,9 @@ abstract final class Comprobantes {
       nombreArchivo: archivo.nombre,
       tipoContenido: tipo!,
     );
-    final url = data is Map<String, dynamic> ? data['url'] : null;
-    if (url is! String || enlace(url) == null) {
+    final valor = data is Map<String, dynamic> ? data['url'] : null;
+    final url = valor is String ? referencia(valor) : null;
+    if (url == null) {
       throw const ApiException('No se pudo subir el comprobante.');
     }
     return ComprobanteSubido(url: url, nombre: archivo.nombre);

@@ -24,6 +24,7 @@ import 'package:sivpro_app/client/services/cart_service.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/config/api_config.dart';
+import 'package:sivpro_app/network/api_client.dart';
 import 'package:sivpro_app/network/api_exception.dart';
 import 'package:sivpro_app/shared/client_notification_service.dart';
 import 'package:sivpro_app/shared/mensaje_app.dart';
@@ -241,6 +242,40 @@ void main() {
       expect(await AuthService.instance.restoreSession(), isFalse);
       expect(backend.a('GET /auth/me'), isEmpty);
       expect(await TokenStorage.instance.read(), isNull);
+    },
+  );
+
+  test(
+    'la marca y las funciones del piloto corresponden al destino configurado',
+    () async {
+      final url = Uri.parse(ApiConfig.baseUrl);
+      final local =
+          ['127.0.0.1', '10.0.2.2'].contains(url.host) &&
+          url.scheme == 'http' &&
+          url.path == '/api';
+      final seguridad = local && url.port == 3002;
+      final marca = switch ((local, url.port)) {
+        (true, 3001) => 'personal-374',
+        (true, 3002) => 'seguridad-3841',
+        _ => null,
+      };
+      final habilitado = marca != null && ApiConfig.encabezadoPiloto == marca;
+
+      backend.rutas['GET /productos'] = (_) => respuesta([]);
+      await ApiClient.instance.get('/productos', auth: false);
+      final peticion = backend.a('GET /productos').single;
+      expect(peticion.headers['X-SIVPRO-Piloto'], habilitado ? marca : null);
+      expect(ApiConfig.esPilotoLocal, habilitado);
+      expect(
+        ApiConfig.googleSignInEnabled,
+        !seguridad && const bool.fromEnvironment('GOOGLE_SIGN_IN_ENABLED'),
+      );
+      expect(
+        ApiConfig.revocacionHabilitada,
+        seguridad &&
+            habilitado &&
+            const bool.fromEnvironment('SIVPRO_REVOCACION_HABILITADA'),
+      );
     },
   );
 

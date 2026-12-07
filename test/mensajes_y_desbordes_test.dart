@@ -146,6 +146,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('gestión usa la categoría para mostrar stock y presentaciones', (
+    tester,
+  ) async {
+    _vista(tester);
+    tester.view.physicalSize = const Size(412, 1400);
+    await entrarAlPanel();
+    backend.rutas['GET /productos/gestion'] = (_) => respuesta([
+      {
+        ...filaCatalogo(2, 'Agua de ensayo', 3, precio: 9000, stock: 100),
+        'tipo': 'Reventa',
+        'unidad_venta': 'und',
+        'categoria_nombre': 'Bebidas',
+        'stock_partes': 0,
+        'disponibles_mediana': 0,
+        'disponibles_grande': 0,
+      },
+      {
+        ..._producto('Disponible'),
+        'stock_partes': 12,
+        'disponibles_mediana': 4,
+        'disponibles_grande': 3,
+      },
+    ]);
+    await abrirProductos(tester);
+
+    expect(find.text('Stock: 100 und'), findsOneWidget);
+    expect(find.text('Stock: 12 partes'), findsOneWidget);
+    expect(find.textContaining('Pizzas disponibles'), findsOneWidget);
+    expect(find.textContaining('Mediana: 4 · Grande: 3'), findsOneWidget);
+  });
+
   group('cambio de estado de un producto', () {
     for (final (actual, opcion) in [
       ('Disponible', 'Descontinuado'),

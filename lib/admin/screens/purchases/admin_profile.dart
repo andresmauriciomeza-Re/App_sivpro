@@ -131,22 +131,32 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _saveProfile() async {
     if (_guardando) return;
     FocusScope.of(context).unfocus();
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
     final phone = _phoneController.text.trim();
-    final errorContacto = validateProfileContact(email, phone);
+    final cambiaCorreo = email != _savedEmail.trim().toLowerCase();
+    final cambiaTelefono = phone != _savedPhone;
+    final errorContacto =
+        (cambiaCorreo ? profileEmailValidator(email) : null) ??
+        (cambiaTelefono || !cambiaCorreo ? profilePhoneValidator(phone) : null);
     if (errorContacto != null) {
       _showMessage(errorContacto);
       return;
     }
     setState(() => _guardando = true);
+    final revision = _auth.revisionSesion;
     try {
-      final usuario = await AuthService.instance.actualizarPerfil(
-        correo: email,
-        telefono: phone,
-      );
-      if (!mounted) return;
+      if (cambiaTelefono || !cambiaCorreo) {
+        final usuario = await _auth.actualizarTelefono(phone);
+        if (!mounted) return;
+        setState(() => _actualizarCampos(usuario));
+      }
+      if (cambiaCorreo && mounted && revision == _auth.revisionSesion) {
+        setState(() => _guardando = false);
+        await mostrarCambioCorreo(context, email);
+      }
+      if (!mounted || revision != _auth.revisionSesion) return;
       setState(() {
-        _actualizarCampos(usuario);
+        _emailController.text = _savedEmail;
         _editing = false;
       });
     } on ApiException catch (error) {
@@ -357,6 +367,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             keyboardType: TextInputType.emailAddress,
             editable: true,
           ),
+          CorreoPendientePerfil(bloqueado: _editing || _guardando),
           const SizedBox(height: 14),
           _field(
             icon: Icons.phone_outlined,

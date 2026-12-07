@@ -1,7 +1,6 @@
 import 'dart:async';
 import '../../shared/tarjeta_animada.dart';
 import '../../shared/tiempo_real.dart';
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,8 @@ import '../../auth/login_screen.dart';
 import '../../auth/permisos.dart';
 import '../../client/screens/home_screen.dart';
 import '../../client/services/comprobantes.dart';
+import '../../client/widgets/pago_transferencia.dart'
+    show VistaComprobantePrivado;
 import '../../config/api_config.dart';
 import '../../network/api_exception.dart';
 import '../../shared/app_header.dart';
