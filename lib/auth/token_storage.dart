@@ -8,6 +8,7 @@ class TokenStorage {
   static final TokenStorage instance = TokenStorage._();
 
   static const _clave = 'sivpro_access_token';
+  static const _checkout = 'sivpro_checkout_pendiente';
   static const _bloqueo = 'sivpro_bloquear_restauracion';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   Future<void>? _pendiente;
@@ -46,6 +47,7 @@ class TokenStorage {
   Future<void> write(String token) => _serializar(() async {
     try {
       await _marcarBloqueo(true);
+      await _storage.delete(key: _checkout);
       await _storage.write(key: _clave, value: token);
       await _marcarBloqueo(false);
     } catch (_) {
@@ -54,6 +56,15 @@ class TokenStorage {
       rethrow;
     }
   });
+
+  Future<String?> leerCheckout() =>
+      _serializar(() => _storage.read(key: _checkout));
+
+  Future<void> guardarCheckout(String datos) =>
+      _serializar(() => _storage.write(key: _checkout, value: datos));
+
+  Future<void> borrarCheckout() =>
+      _serializar(() => _storage.delete(key: _checkout));
 
   Future<void> delete() => _serializar(_borrar);
 
@@ -64,6 +75,7 @@ class TokenStorage {
       // El borrado seguro todavía puede impedir que se restaure la sesión.
     }
     await _storage.delete(key: _clave);
+    await _storage.delete(key: _checkout);
     await _marcarBloqueo(false);
   }
 

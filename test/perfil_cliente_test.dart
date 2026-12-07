@@ -324,22 +324,96 @@ void main() {
       });
     }
 
-    testWidgets('envía solo correo (en minúsculas) y teléfono', (tester) async {
+    testWidgets('actualiza el teléfono de forma independiente', (tester) async {
       backend.rutas['PUT /auth/perfil'] = (_) => respuesta({
-        'usuario': {...usuarioJson(), 'googleVinculado': true},
+        'usuario': {
+          ...usuarioJson(),
+          'telefono': '3111234567',
+          'googleVinculado': true,
+        },
       });
       await _montar(tester, const ProfileScreen());
-      await _guardar(
-        tester,
-        correo: 'Ana.Nueva+1@Correo.CO',
-        telefono: '3001234567',
-      );
+      await _guardar(tester, correo: 'ana@correo.com', telefono: '3111234567');
       expect(backend.cuerpo(backend.a('PUT /auth/perfil').single), {
-        'correo': 'ana.nueva+1@correo.co',
-        'telefono': '3001234567',
+        'telefono': '3111234567',
       });
+      expect(backend.a('POST /auth/perfil/correo/solicitar'), isEmpty);
       expect(AuthService.instance.usuario?.googleVinculado, isTrue);
     });
+
+    for (final (rol, pantalla, indice) in [
+      ('Cliente', ProfileScreen(), 0),
+      ('Administrador', personal.ProfileScreen(), 3),
+      ('Empleado', personal.ProfileScreen(), 3),
+    ]) {
+      testWidgets('$rol verifica el correo y cierra sesión tras el 204', (
+        tester,
+      ) async {
+        final auth = AuthService.instance;
+        backend.loginComo(rol);
+        backend.rutas['GET /auth/me'] = (_) =>
+            respuesta({'usuario': usuarioJson(rol: rol)});
+        await auth.login('ana@correo.com', 'Clave1234');
+        final ids = ['a' * 64, 'b' * 64];
+        backend.rutas['POST /auth/perfil/correo/solicitar'] = (_) => respuesta({
+          'solicitud':
+              ids[backend.a('POST /auth/perfil/correo/solicitar').length - 1],
+          'minutos_vigencia': 15,
+        }, 202);
+        backend.rutas['POST /auth/perfil/correo/confirmar'] = (_) =>
+            backend.a('POST /auth/perfil/correo/confirmar').length == 1
+            ? errorBackend(
+                400,
+                'El código es incorrecto o venció.',
+                code: 'CAMBIO_CORREO_CODIGO_INVALIDO',
+              )
+            : http.Response('', 204);
+        await _montar(tester, pantalla);
+        await tester.tap(find.text('Editar'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField).at(indice),
+          'Ana.Nueva+1@Correo.CO',
+        );
+        await tester.tap(find.text('Guardar'));
+        await tester.pumpAndSettle();
+        await tester.enterText(_campoContrasenaGoogle(), 'Clave1234');
+        await tester.tap(find.text('Enviar código'));
+        await tester.pumpAndSettle();
+        expect(
+          backend.cuerpo(
+            backend.a('POST /auth/perfil/correo/solicitar').single,
+          ),
+          {'correo': 'ana.nueva+1@correo.co', 'contrasena': 'Clave1234'},
+        );
+        expect(backend.a('PUT /auth/perfil'), isEmpty);
+        expect(auth.currentEmail, 'ana@correo.com');
+        expect(find.textContaining('Cambio pendiente'), findsOneWidget);
+        await tester.enterText(_campoContrasenaGoogle(), '123456');
+        await tester.tap(find.text('Confirmar correo'));
+        await tester.pumpAndSettle();
+        expect(find.text('El código es incorrecto o venció.'), findsOneWidget);
+        await tester.tap(find.text('Reenviar código'));
+        await tester.pumpAndSettle();
+        await tester.enterText(_campoContrasenaGoogle().last, 'Clave1234');
+        await tester.tap(find.text('Enviar código'));
+        await tester.pumpAndSettle();
+        await tester.enterText(_campoContrasenaGoogle(), '654321');
+        await tester.tap(find.text('Confirmar correo'));
+        await tester.pumpAndSettle();
+        final peticiones = backend.a('POST /auth/perfil/correo/confirmar');
+        expect(backend.cuerpo(peticiones.first), {
+          'solicitud': ids.first,
+          'codigo': '123456',
+        });
+        expect(backend.cuerpo(peticiones.last), {
+          'solicitud': ids.last,
+          'codigo': '654321',
+        });
+        expect(auth.solicitudCorreo, isNull);
+        expect(auth.isAuthenticated, isFalse);
+      });
+    }
 
     for (final (estado, mensaje) in [
       (400, 'Ingresa un correo válido y sin espacios.'),
@@ -355,8 +429,8 @@ void main() {
         await _montar(tester, const ProfileScreen());
         await _guardar(
           tester,
-          correo: 'otra@correo.com',
-          telefono: '3001234567',
+          correo: 'ana@correo.com',
+          telefono: '3111234567',
         );
         expect(find.text(mensaje), findsOneWidget);
         expect(find.text('Guardar'), findsOneWidget); // sigue editando

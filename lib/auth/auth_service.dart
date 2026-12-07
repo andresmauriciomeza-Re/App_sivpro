@@ -8,10 +8,13 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../config/api_config.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
+import '../shared/validators.dart';
 import 'models/usuario.dart';
 import 'token_storage.dart';
 
 export 'models/usuario.dart' show UserRole, Usuario, Permiso, RolAsignado;
+
+typedef SolicitudCorreo = ({String correo, String id, DateTime vence});
 
 /// Sesión activa respaldada por el backend.
 ///
@@ -48,6 +51,9 @@ class AuthService extends ChangeNotifier {
 
   int get revisionSesion => _revisionSesion;
   bool _restauracionSuspendida = false;
+  SolicitudCorreo? _solicitudCorreo;
+  SolicitudCorreo? get solicitudCorreo => _solicitudCorreo;
+  bool _operandoCorreo = false;
 
   Usuario? get usuario => _usuario;
   String? get currentEmail => _usuario?.correo;
@@ -74,6 +80,8 @@ class AuthService extends ChangeNotifier {
       _limpiezas.add(limpiar);
 
   void _ejecutarLimpiezas() {
+    _solicitudCorreo = null;
+    _operandoCorreo = false;
     for (final limpiar in _limpiezas) {
       limpiar();
     }
@@ -478,18 +486,11 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  /// Guarda SOLO correo y teléfono contra `PUT /auth/perfil`.
-  ///
-  /// El backend devuelve el usuario actualizado completo; se reemplaza la
-  /// sesión con esa respuesta sin tocar el token.
-  Future<Usuario> actualizarPerfil({
-    required String correo,
-    required String telefono,
-  }) async {
+  Future<Usuario> actualizarTelefono(String telefono) async {
     final revision = _revisionSesion;
     final data = await ApiClient.instance.put(
       '/auth/perfil',
-      body: {'correo': correo.trim(), 'telefono': telefono.trim()},
+      body: {'telefono': telefono.trim()},
     );
     _exigirMismaSesion(revision);
     final usuario = _usuarioDeRespuesta(data);
@@ -497,6 +498,90 @@ class AuthService extends ChangeNotifier {
     _usuario = usuario;
     notifyListeners();
     return usuario;
+  }
+
+  Future<SolicitudCorreo> solicitarCambioCorreo(
+    String correo,
+    String contrasena,
+  ) async {
+    final revision = _revisionSesion;
+    if (!isAuthenticated) throw ApiException.sesionCambiada;
+    final destino = correo.trim().toLowerCase();
+    final error = emailValidator(destino) ?? loginPasswordValidator(contrasena);
+    if (error != null) throw ApiException(error);
+    if (_operandoCorreo) {
+      throw const ApiException('Hay una solicitud en curso.');
+    }
+    _operandoCorreo = true;
+    final momentoSolicitud = DateTime.now();
+    try {
+      final data = await ApiClient.instance.post(
+        '/auth/perfil/correo/solicitar',
+        body: {'correo': destino, 'contrasena': contrasena},
+        exigirEstado: 202,
+      );
+      _exigirMismaSesion(revision);
+      final id = data is Map<String, dynamic> ? data['solicitud'] : null;
+      final minutos = data is Map<String, dynamic>
+          ? data['minutos_vigencia']
+          : null;
+      if (id is! String ||
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(id) ||
+          minutos is! int ||
+          minutos <= 0 ||
+          minutos > 1440) {
+        throw const ApiException(
+          'El servidor no confirmó el envío del código.',
+        );
+      }
+      final solicitud = (
+        correo: destino,
+        id: id,
+        vence: momentoSolicitud.add(Duration(minutes: minutos)),
+      );
+      _solicitudCorreo = solicitud;
+      notifyListeners();
+      return solicitud;
+    } on ApiException catch (error) {
+      if (_revisionSesion == revision &&
+          error.code == 'CAMBIO_CORREO_ENVIO_FALLIDO') {
+        _solicitudCorreo = null;
+        notifyListeners();
+      }
+      rethrow;
+    } finally {
+      if (_revisionSesion == revision) _operandoCorreo = false;
+    }
+  }
+
+  Future<void> confirmarCambioCorreo(
+    SolicitudCorreo solicitud,
+    String codigo,
+  ) async {
+    final revision = _revisionSesion;
+    if (!isAuthenticated) throw ApiException.sesionCambiada;
+    if (solicitud != _solicitudCorreo || !RegExp(r'^\d{6}$').hasMatch(codigo)) {
+      throw const ApiException('Revisa el código o solicita uno nuevo.');
+    }
+    if (_operandoCorreo) {
+      throw const ApiException('Hay una solicitud en curso.');
+    }
+    _operandoCorreo = true;
+    try {
+      await ApiClient.instance.post(
+        '/auth/perfil/correo/confirmar',
+        body: {'solicitud': solicitud.id, 'codigo': codigo},
+        exigir204Vacio: true,
+      );
+      if (_revisionSesion == revision) {
+        await _invalidarSesion(
+          'Correo actualizado. Inicia sesión con tu nuevo correo.',
+          confirmada: true,
+        );
+      }
+    } finally {
+      if (_revisionSesion == revision) _operandoCorreo = false;
+    }
   }
 
   /// Refresca el usuario de la sesión con `GET /auth/me`.

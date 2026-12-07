@@ -42,7 +42,7 @@ class ApiClient {
   /// Abre un GET SSE con el cliente dedicado que controla la conexión.
   Future<http.StreamedResponse> getEnFlujo(String path, http.Client cliente) {
     final uri = _rutaApi(path);
-    final headers = _cabeceras(uri, 'text/event-stream');
+    final headers = _cabeceras('text/event-stream');
     _agregarToken(headers, true);
     final request = http.Request('GET', uri)
       ..followRedirects = false
@@ -60,6 +60,8 @@ class ApiClient {
     bool auth = true,
     bool soloCodigosDeSesion = false,
     bool exigir204Vacio = false,
+    int? exigirEstado,
+    String? claveIdempotencia,
   }) {
     return _send(
       'POST',
@@ -68,6 +70,8 @@ class ApiClient {
       auth: auth,
       soloCodigosDeSesion: soloCodigosDeSesion,
       exigir204Vacio: exigir204Vacio,
+      exigirEstado: exigirEstado,
+      claveIdempotencia: claveIdempotencia,
     );
   }
 
@@ -96,11 +100,16 @@ class ApiClient {
     String? bearerExplicito,
     bool soloCodigosDeSesion = false,
     bool exigir204Vacio = false,
+    int? exigirEstado,
+    String? claveIdempotencia,
   }) async {
     final protegerSesion = auth || bearerExplicito != null;
     final revision = revisionSesion;
     final uri = _rutaApi(path);
-    final headers = _cabeceras(uri, 'application/json');
+    final headers = _cabeceras('application/json');
+    if (claveIdempotencia != null) {
+      headers['Idempotency-Key'] = claveIdempotencia;
+    }
     if (body != null) {
       headers['Content-Type'] = 'application/json';
     }
@@ -124,6 +133,7 @@ class ApiClient {
       revision: revision,
       soloCodigosDeSesion: soloCodigosDeSesion,
       exigir204Vacio: exigir204Vacio,
+      exigirEstado: exigirEstado,
     );
   }
 
@@ -141,7 +151,7 @@ class ApiClient {
     final revision = revisionSesion;
     final uri = _rutaApi(path);
     final limite = 'sivpro-${DateTime.now().microsecondsSinceEpoch}';
-    final headers = _cabeceras(uri, 'application/json')
+    final headers = _cabeceras('application/json')
       ..['Content-Type'] = 'multipart/form-data; boundary=$limite';
     final tokenSesion = _agregarToken(headers, true);
     // Nombre seguro para la cabecera (sin comillas ni caracteres raros).
@@ -177,6 +187,40 @@ class ApiClient {
     );
   }
 
+  Future<({Uint8List bytes, String? mime})> descargarArchivo(
+    String path, {
+    required int maximoBytes,
+  }) async {
+    final revision = revisionSesion;
+    final headers = _cabeceras(
+      'image/jpeg, image/png, image/webp, application/pdf, application/json',
+    );
+    final token = _agregarToken(headers, true);
+    final request = http.Request('GET', _rutaApi(path))
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    final response =
+        await _enviar(
+              request,
+              path,
+              token,
+              ApiConfig.timeout,
+              protegerSesion: true,
+              revision: revision,
+              maximoArchivo: maximoBytes,
+              exigirEstado: 200,
+            )
+            as http.Response;
+    return (
+      bytes: response.bodyBytes,
+      mime: response.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase(),
+    );
+  }
+
   Uri _rutaApi(String path) {
     final base = Uri.tryParse(ApiConfig.baseUrl);
     final uri = Uri.tryParse('${ApiConfig.baseUrl}$path');
@@ -200,12 +244,9 @@ class ApiClient {
     return uri;
   }
 
-  Map<String, String> _cabeceras(Uri uri, String accept) => {
+  Map<String, String> _cabeceras(String accept) => {
     'Accept': accept,
-    if (kDebugMode &&
-        ApiConfig.encabezadoPiloto.isNotEmpty &&
-        uri.port == 3001 &&
-        (uri.host == '127.0.0.1' || uri.host == '10.0.2.2'))
+    if (kDebugMode && ApiConfig.esPilotoLocal)
       'X-SIVPRO-Piloto': ApiConfig.encabezadoPiloto,
   };
 
@@ -229,13 +270,19 @@ class ApiClient {
     required int? revision,
     bool soloCodigosDeSesion = false,
     bool exigir204Vacio = false,
+    int? exigirEstado,
+    int? maximoArchivo,
   }) async {
     http.Response response;
     try {
       // Un solo límite para el envío y la lectura del cuerpo. Sin reintentos.
       response = await _client
           .send(request)
-          .then(http.Response.fromStream)
+          .then(
+            (stream) => maximoArchivo == null
+                ? http.Response.fromStream(stream)
+                : _leerLimitado(stream, maximoArchivo),
+          )
           .timeout(tiempo);
     } on TimeoutException {
       throw const ApiException(
@@ -253,8 +300,14 @@ class ApiClient {
       if (protegerSesion) comprobarSesion(revision);
     }
 
-    final data = _decode(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (exigirEstado != null && response.statusCode != exigirEstado) {
+        throw ApiException(
+          'El servidor no confirmó la operación.',
+          statusCode: response.statusCode,
+        );
+      }
+      if (maximoArchivo != null) return response;
       if (exigir204Vacio &&
           (response.statusCode != 204 || response.bodyBytes.isNotEmpty)) {
         throw ApiException(
@@ -262,10 +315,14 @@ class ApiClient {
           statusCode: response.statusCode,
         );
       }
-      return data;
+      return _decode(response.body);
     }
 
-    final error = _buildError(response.statusCode, data, path: path);
+    final error = _buildError(
+      response.statusCode,
+      _decode(response.body),
+      path: path,
+    );
     // Un Bearer explícito no representa la sesión activa. En las operaciones
     // con Google, un 401 puede referirse también a la credencial de Firebase.
     if (tokenSesion != null &&
@@ -281,6 +338,25 @@ class ApiClient {
       onAccessDenied?.call();
     }
     throw error;
+  }
+
+  Future<http.Response> _leerLimitado(
+    http.StreamedResponse response,
+    int maximo,
+  ) async {
+    final contenido = BytesBuilder(copy: false);
+    await for (final bloque in response.stream) {
+      if (bloque.length > maximo - contenido.length) {
+        throw const ApiException('El comprobante supera el tamaño permitido.');
+      }
+      contenido.add(bloque);
+    }
+    return http.Response.bytes(
+      contenido.takeBytes(),
+      response.statusCode,
+      headers: response.headers,
+      request: response.request,
+    );
   }
 
   dynamic _decode(String body) {

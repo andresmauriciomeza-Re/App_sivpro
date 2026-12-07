@@ -280,26 +280,6 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     await _recargar();
   }
 
-  Future<void> _abrirEnlace(String url) async {
-    final uri = Comprobantes.enlace(url);
-    if (uri == null) {
-      _avisar('No se pudo abrir el archivo.');
-      return;
-    }
-    try {
-      final abierta = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!abierta) _avisar('No se pudo abrir el archivo.');
-    } catch (_) {
-      _avisar('No se pudo abrir el archivo.');
-    }
-  }
-
-  static bool _esPdf(String url) =>
-      Uri.tryParse(url)?.path.toLowerCase().endsWith('.pdf') ?? false;
-
   // ---------------------------------------------------------------- vistas
 
   Widget _tarjeta({required Widget child}) {
@@ -438,19 +418,10 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
           ),
         ],
         if (comprobante != null)
-          TextButton.icon(
-            onPressed: () => _abrirEnlace(comprobante),
-            style: TextButton.styleFrom(
-              foregroundColor: rojo,
-              padding: EdgeInsets.zero,
-            ),
-            icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: Text(
-              _esPdf(comprobante)
-                  ? 'Ver comprobante de devolución (PDF)'
-                  : 'Ver comprobante de devolución',
-              style: _texto(size: 12, peso: FontWeight.w600, color: rojo),
-            ),
+          VistaComprobantePrivado(
+            key: ValueKey(comprobante),
+            referencia: comprobante,
+            etiquetaPdf: 'Ver comprobante de devolución (PDF)',
           ),
       ],
     );
@@ -601,51 +572,6 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     );
   }
 
-  Widget _buildComprobantePago(String url) {
-    if (Comprobantes.enlace(url) == null) {
-      return const Text('Comprobante no disponible.');
-    }
-    final pal = context.pal;
-    if (_esPdf(url)) {
-      return TextButton.icon(
-        onPressed: () => _abrirEnlace(url),
-        style: TextButton.styleFrom(
-          foregroundColor: pal.rojo(splashRojo),
-          padding: EdgeInsets.zero,
-        ),
-        icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-        label: Text(
-          'Abrir comprobante (PDF)',
-          style: _texto(peso: FontWeight.w600, color: pal.rojo(splashRojo)),
-        ),
-      );
-    }
-    return GestureDetector(
-      onTap: () => _abrirEnlace(url),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(maxHeight: 224),
-          color: pal.campo(const Color(0xFFF2F2F2)),
-          child: Image(
-            image: Comprobantes.imagen(url),
-            fit: BoxFit.contain,
-            semanticLabel: 'Comprobante de pago',
-            errorBuilder: (context, error, stackTrace) => Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'No se pudo mostrar el comprobante. Toca para abrirlo.',
-                textAlign: TextAlign.center,
-                style: _texto(size: 12, color: pal.secundario(Colors.black54)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildMapa() {
     final pal = context.pal;
     final rojo = pal.rojo(splashRojo);
@@ -749,7 +675,7 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
     final pedido = _pedido;
     final mensaje = mensajeEstadoPedido(pedido);
     final fecha = pedido.fecha;
-    final comprobante = pedido.comprobantePago;
+    final comprobantes = {for (final pago in pedido.pagos) ?pago.comprobante};
     final metodo = pedido.metodoPago;
     return Scaffold(
       backgroundColor: pal.fondo(const Color(0xFFFCF7F5)),
@@ -935,14 +861,23 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
                           ],
                         ),
                       ],
-                      if (comprobante != null) ...[
+                      if (comprobantes.isNotEmpty ||
+                          pedido.pagos.any(
+                            (pago) => pago.tieneComprobante,
+                          )) ...[
                         const SizedBox(height: 14),
                         Text(
                           'Comprobante de pago',
                           style: _texto(size: 12, peso: FontWeight.w700),
                         ),
                         const SizedBox(height: 8),
-                        _buildComprobantePago(comprobante),
+                        if (comprobantes.isEmpty)
+                          const Text('Comprobante no disponible.'),
+                        for (final referencia in comprobantes)
+                          VistaComprobantePrivado(
+                            key: ValueKey(referencia),
+                            referencia: referencia,
+                          ),
                       ],
                     ],
                   ),
@@ -1257,7 +1192,12 @@ class _CompletarPagoState extends State<_CompletarPago> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          if (error.code == 'COMPROBANTE_NO_DISPONIBLE') _comprobante = null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _enviando = false);
     }

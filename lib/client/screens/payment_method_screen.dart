@@ -51,6 +51,14 @@ class _PagoState extends State<_Pago> {
 
   void _elegirMetodo(String metodo) {
     if (CuentasPago.cuenta(metodo) == null) return;
+    if (PedidosRepository.instance.pedidoPendiente) {
+      ScaffoldMessenger.of(context).mostrarMensaje(
+        'Confirma el pedido pendiente desde el carrito.',
+        tipo: TipoMensaje.informacion,
+        sobreBarraPanel: false,
+      );
+      return;
+    }
     if (_comprobante != null && _metodoComprobante != metodo) {
       _comprobante = null;
       _metodoComprobante = null;
@@ -371,10 +379,11 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
     super.initState();
     _validarHora();
     // Si la hora elegida queda atrás mientras se revisa, se limpia.
-    _revisionHora = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => setState(_validarHora),
-    );
+    _revisionHora = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_enviando && !PedidosRepository.instance.pedidoPendiente) {
+        setState(_validarHora);
+      }
+    });
   }
 
   @override
@@ -401,7 +410,9 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
   }
 
   Future<void> _seleccionarComprobante() async {
-    if (_subiendo || _enviando) return;
+    if (_subiendo || _enviando || PedidosRepository.instance.pedidoPendiente) {
+      return;
+    }
     try {
       final subido = await Comprobantes.elegirYSubir(
         alSubir: () {
@@ -432,8 +443,10 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
   }
 
   Future<void> _confirmar() async {
-    if (_enviando) return;
-    final error = _validar();
+    if (_enviando || _subiendo) return;
+    final repo = PedidosRepository.instance;
+    final reintento = repo.pedidoPendiente;
+    final error = reintento ? null : _validar();
     if (error != null) {
       setState(() => _error = error);
       return;
@@ -442,59 +455,67 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
       _enviando = true;
       _error = null;
     });
+    final carrito = CartService.instance;
     try {
-      // Justo antes de pagar se revisa el carrito contra el catálogo; si el
-      // catálogo no carga se sigue: el servidor valida al crear el pedido.
-      try {
-        final catalogo = await CatalogoRepository.instance.productos(
-          recargar: true,
-        );
-        final bloquea = validarCarrito(
-          CartService.instance.items,
-          catalogo,
-        ).values.any((e) => e.bloquea);
-        if (bloquea) {
-          if (mounted) {
-            setState(
-              () => _error =
-                  'Algunos productos se agotaron o ya no tienen stock '
-                  'suficiente. Revisa tu carrito.',
-            );
+      final PedidoCreado creado;
+      final List<CartItem> lineas;
+      if (reintento) {
+        creado = await repo.reintentar();
+        lineas = const [];
+      } else {
+        // El servidor conserva su validación de stock aunque falle el catálogo.
+        try {
+          final catalogo = await CatalogoRepository.instance.productos(
+            recargar: true,
+          );
+          if (validarCarrito(
+            carrito.items,
+            catalogo,
+          ).values.any((e) => e.bloquea)) {
+            if (mounted) {
+              setState(
+                () => _error =
+                    'Algunos productos se agotaron o ya no tienen stock suficiente. Revisa tu carrito.',
+              );
+            }
+            return;
           }
+        } on ApiException catch (error) {
+          if (error.statusCode == 401 ||
+              error.code == 'SESION_CAMBIADA_LOCAL') {
+            rethrow;
+          }
+        }
+        if (!mounted) return;
+        final errorActual = _validar();
+        if (errorActual != null) {
+          setState(() => _error = errorActual);
           return;
         }
-      } on ApiException catch (error) {
-        if (error.statusCode == 401) rethrow;
-      }
-      final lineas = [...CartService.instance.items];
-      final Map<String, dynamic> cuerpo;
-      try {
-        cuerpo = cuerpoPedido(
-          items: lineas,
-          horaRecogida: HorarioLocal.paraEnviar(_hora!),
-          metodoPago: widget.metodoNombre,
-          comprobante: _comprobante!.url,
+        lineas = carrito.items;
+        creado = await repo.crear(
+          cuerpoPedido(
+            items: lineas,
+            horaRecogida: HorarioLocal.paraEnviar(_hora!),
+            metodoPago: widget.metodoNombre,
+            comprobante: _comprobante!.url,
+          ),
+          revisionCarrito: carrito.revision,
         );
-      } on ApiException catch (error) {
-        if (mounted) setState(() => _error = error.message);
-        return;
       }
-      final creado = await PedidosRepository.instance.crear(cuerpo);
-      CartService.instance.clear();
       unawaited(_refrescarPedidos());
-      if (mounted) Navigator.of(context).pop(_Confirmado(creado, lineas));
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop(_Confirmado(creado, lineas));
+      }
     } on ApiException catch (error) {
       if (!mounted) return;
-      if (error.statusCode == null) {
-        // Sin respuesta: el pedido pudo crearse igual. No se reintenta.
-        setState(
-          () => _error =
-              'No pudimos confirmar si tu pedido se registró. Revisa Mis '
-              'pedidos antes de intentarlo otra vez.',
-        );
-        unawaited(_refrescarPedidos());
-      } else {
-        setState(() => _error = error.message);
+      setState(() {
+        _error = repo.pedidoPendiente && error.statusCode == null
+            ? 'No pudimos confirmar el pedido. Reintenta el mismo pedido.'
+            : error.message;
+      });
+      if (error.code == 'COMPROBANTE_NO_DISPONIBLE') {
+        setState(() => _ponerComprobante(null));
       }
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -572,7 +593,7 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
                     ),
                   ),
               ],
-              onChanged: _enviando
+              onChanged: _enviando || PedidosRepository.instance.pedidoPendiente
                   ? null
                   : (minutos) {
                       setState(() {
@@ -632,7 +653,8 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
             TarjetaComprobante(
               comprobante: _comprobante,
               subiendo: _subiendo,
-              bloqueado: _enviando,
+              bloqueado:
+                  _enviando || PedidosRepository.instance.pedidoPendiente,
               alElegir: _seleccionarComprobante,
               alQuitar: () => setState(() => _ponerComprobante(null)),
             ),
@@ -691,7 +713,9 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
                       )
                     : const Icon(Icons.check_circle_outline),
                 label: Text(
-                  'Confirmar pedido',
+                  !_enviando && PedidosRepository.instance.pedidoPendiente
+                      ? 'Reintentar pedido'
+                      : 'Confirmar pedido',
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,

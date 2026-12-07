@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -17,6 +19,7 @@ import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/client/widgets/estado_pedido.dart';
 import 'package:sivpro_app/shared/client_notification_service.dart';
+import 'package:sivpro_app/network/api_exception.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/shared/mensaje_app.dart';
 import 'package:sivpro_app/shared/tiempo_real.dart';
@@ -26,7 +29,14 @@ import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 import 'support/pedidos_falsos.dart';
 
-const _url = 'https://res.cloudinary.com/demo/comprobantes/c2.png';
+const _url = '/api/comprobantes/12345678-1234-1234-1234-123456789abc';
+const _permiso = 'abc.def.xyz';
+const _ruta = '/comprobantes/12345678-1234-1234-1234-123456789abc';
+
+Map<String, dynamic> _acceso() => {
+  'url': '$_url/archivo?permiso=$_permiso',
+  'vigencia_segundos': 120,
+};
 
 Future<void> _montar(
   WidgetTester tester,
@@ -330,19 +340,178 @@ void main() {
       expect(find.textContaining('p. m.'), findsNWidgets(2));
     });
 
-    testWidgets('comprobante: imagen o PDF', (tester) async {
+    testWidgets('comprobante privado: imagen o PDF según el MIME autorizado', (
+      tester,
+    ) async {
+      backend.loginComo('Cliente');
+      await AuthService.instance.login('ana@correo.com', 'Clave1234');
+      addTearDown(AuthService.instance.logout);
       backend.rutas['GET /ventas/mias/41'] = (_) =>
           respuesta(ventaFila(comprobante: _url));
-      await _montar(tester, OrderDetailScreen(pedido: _pedido(ventaFila())));
-      expect(find.text('Comprobante de pago'), findsOneWidget);
-      expect(find.bySemanticsLabel('Comprobante de pago'), findsOneWidget);
-
-      backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(
-        ventaFila(comprobante: 'https://res.cloudinary.com/demo/c.pdf'),
+      backend.rutas['GET $_ruta'] = (_) => respuesta(_acceso());
+      backend.rutas['GET $_ruta/archivo'] = (_) => http.Response.bytes(
+        pngComprobante(),
+        200,
+        headers: {'content-type': 'image/png'},
       );
       await _montar(tester, OrderDetailScreen(pedido: _pedido(ventaFila())));
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Image && w.semanticLabel == 'Comprobante de pago',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Descargar comprobante'), findsOneWidget);
+      final pdf = Uint8List.fromList(
+        '%PDF-1.7\nstartxref\n9\n%%EOF\n'.codeUnits,
+      );
+      backend.rutas['GET $_ruta/archivo'] = (_) => http.Response.bytes(
+        pdf,
+        200,
+        headers: {'content-type': 'application/pdf'},
+      );
+      await _montar(tester, OrderDetailScreen(pedido: _pedido(ventaFila())));
+      await tester.pumpAndSettle();
       expect(find.text('Abrir comprobante (PDF)'), findsOneWidget);
+      const canal = MethodChannel('sivpro/comprobantes');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (
+        llamada,
+      ) async {
+        expect(llamada.method, 'pagina');
+        expect((llamada.arguments as Map)['bytes'], pdf);
+        return {'paginas': 2, 'bytes': pngComprobante()};
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          canal,
+          null,
+        ),
+      );
+      await _tocar(tester, find.text('Abrir comprobante (PDF)'));
+      expect(find.text('1 / 2'), findsOneWidget);
+      final siguiente = find.widgetWithIcon(IconButton, Icons.chevron_right);
+      await tester.ensureVisible(siguiente);
+      await tester.pumpAndSettle();
+      await tester.tap(siguiente);
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
     });
+
+    test(
+      'renueva el permiso 410 una sola vez y envía Bearer en ambas rutas',
+      () async {
+        backend.loginComo('Cliente');
+        await AuthService.instance.login('ana@correo.com', 'Clave1234');
+        addTearDown(AuthService.instance.logout);
+        backend.rutas['GET $_ruta'] = (_) => respuesta(_acceso());
+        backend.rutas['GET $_ruta/archivo'] = (_) =>
+            backend.a('GET $_ruta/archivo').length == 1
+            ? errorBackend(
+                410,
+                'Solicita un nuevo acceso.',
+                code: 'COMPROBANTE_ACCESO_VENCIDO',
+              )
+            : http.Response.bytes(
+                pngComprobante(),
+                200,
+                headers: {'content-type': 'image/png'},
+              );
+        final archivo = await Comprobantes.descargar(_url);
+        expect(archivo.bytes, pngComprobante());
+        expect(backend.a('GET $_ruta'), hasLength(2));
+        expect(backend.a('GET $_ruta/archivo'), hasLength(2));
+        for (final request in backend.peticiones.where(
+          (p) => p.method == 'GET',
+        )) {
+          expect(request.headers['Authorization'], 'Bearer token-de-prueba');
+          expect(request.followRedirects, isFalse);
+        }
+        Comprobantes.limpiarCache();
+        expect(archivo.comprobarAcceso, throwsA(isA<ApiException>()));
+      },
+    );
+
+    test(
+      'rechaza destinos inesperados y no renueva errores 401, 403 o 404',
+      () async {
+        backend.loginComo('Cliente');
+        await AuthService.instance.login('ana@correo.com', 'Clave1234');
+        addTearDown(AuthService.instance.logout);
+        backend.rutas['GET $_ruta'] = (_) => respuesta({
+          ..._acceso(),
+          'url': 'https://otro.example$_url/archivo?permiso=$_permiso',
+        });
+        await expectLater(
+          Comprobantes.descargar(_url),
+          throwsA(isA<ApiException>()),
+        );
+        expect(backend.a('GET $_ruta/archivo'), isEmpty);
+        backend.rutas['GET $_ruta'] = (_) => respuesta(_acceso());
+        for (final estado in [403, 404, 401]) {
+          backend.rutas['GET $_ruta/archivo'] = (_) =>
+              errorBackend(estado, 'Acceso rechazado.');
+          await expectLater(
+            Comprobantes.descargar(_url),
+            throwsA(
+              isA<ApiException>().having(
+                (error) => error.statusCode,
+                'estado',
+                estado,
+              ),
+            ),
+          );
+        }
+        expect(backend.a('GET $_ruta/archivo'), hasLength(3));
+        expect(backend.a('GET $_ruta'), hasLength(4));
+        expect(AuthService.instance.isAuthenticated, isFalse);
+      },
+    );
+
+    test(
+      'Android no escribe un comprobante si la cuenta cambia en el selector',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        backend.loginComo('Cliente');
+        await AuthService.instance.login('ana@correo.com', 'Clave1234');
+        addTearDown(AuthService.instance.logout);
+        backend.rutas['GET $_ruta'] = (_) => respuesta(_acceso());
+        backend.rutas['GET $_ruta/archivo'] = (_) => http.Response.bytes(
+          pngComprobante(),
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+        const canal = MethodChannel('sivpro/comprobantes');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final selectorAbierto = Completer<void>();
+        final elegir = Completer<bool>();
+        final invocadas = <String>[];
+        messenger.setMockMethodCallHandler(canal, (llamada) async {
+          invocadas.add(llamada.method);
+          if (llamada.method != 'elegirDestino') return null;
+          expect(
+            (llamada.arguments as Map).keys,
+            unorderedEquals(['mime', 'nombre']),
+          );
+          selectorAbierto.complete();
+          return elegir.future;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(canal, null));
+        final terminado = expectLater(
+          Comprobantes.guardar(_url),
+          throwsA(isA<ApiException>()),
+        );
+        await selectorAbierto.future;
+        await AuthService.instance.logout();
+        await AuthService.instance.login('segunda@correo.com', 'Clave5678');
+        elegir.complete(true);
+        await terminado;
+        expect(invocadas, ['elegirDestino', 'limpiarDestino']);
+        expect(backend.a('GET $_ruta/archivo'), hasLength(1));
+      },
+    );
 
     testWidgets('listo para recoger: hora y dirección de recogida', (
       tester,
@@ -608,12 +777,17 @@ void main() {
           estado: 'Anulado',
           motivoRechazo: motivo,
           montoReembolso: reembolso,
-          comprobanteAnulacion: reembolso == null
-              ? null
-              : 'https://res.cloudinary.com/demo/devolucion.pdf',
+          comprobanteAnulacion: reembolso == null ? null : _url,
         );
         backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(fila);
+        backend.rutas['GET $_ruta'] = (_) => respuesta(_acceso());
+        backend.rutas['GET $_ruta/archivo'] = (_) => http.Response.bytes(
+          '%PDF-1.7\nstartxref\n9\n%%EOF\n'.codeUnits,
+          200,
+          headers: {'content-type': 'application/pdf'},
+        );
         await _montar(tester, OrderDetailScreen(pedido: _pedido(fila)));
+        await tester.pumpAndSettle();
         expect(find.text(mensaje), findsOneWidget);
         if (reembolso != null) {
           expect(find.textContaining('Valor a devolver: \$'), findsOneWidget);

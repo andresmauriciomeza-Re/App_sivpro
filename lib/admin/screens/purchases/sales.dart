@@ -1699,74 +1699,23 @@ class _SaleActionDialogState extends State<_SaleActionDialog> {
   }
 }
 
-/// Muestra el comprobante de pago según el formato en que llegue:
-/// URL http(s) o data URL / base64. Cualquier otro formato se indica sin
-/// intentar adivinarlo.
+/// Pagos del panel con la misma descarga autorizada que el cliente.
 class _ReceiptImage extends StatelessWidget {
   const _ReceiptImage({required this.value, required this.loading});
 
   final Object? value;
   final bool loading;
 
-  static final RegExp _base64 = RegExp(r'^[A-Za-z0-9+/=\s_-]+$');
-
   @override
   Widget build(BuildContext context) {
     final raw = value;
-    if (raw == null) {
-      return _message(
-        context,
-        loading ? 'Cargando comprobante...' : 'Comprobante no disponible.',
-      );
+    if (raw is String && Comprobantes.referencia(raw) != null) {
+      return VistaComprobantePrivado(key: ValueKey(raw), referencia: raw);
     }
-    if (raw is! String || raw.trim().isEmpty) {
-      return _message(context, 'Formato de comprobante no reconocido.');
-    }
-    final text = raw.trim();
-
-    Widget image;
-    if (Comprobantes.enlace(text) != null) {
-      image = Image(
-        image: Comprobantes.imagen(text),
-        fit: BoxFit.contain,
-        loadingBuilder: (context, child, progress) => progress == null
-            ? child
-            : const SizedBox(
-                height: 120,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-        errorBuilder: (_, _, _) =>
-            _message(context, 'No se pudo cargar el comprobante.'),
-      );
-    } else {
-      final bytes = _decodeBytes(text);
-      if (bytes == null) {
-        return _message(context, 'Formato de comprobante no reconocido.');
-      }
-      image = Image.memory(
-        bytes,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) =>
-            _message(context, 'No se pudo mostrar el comprobante.'),
-      );
-    }
-    return ClipRRect(borderRadius: BorderRadius.circular(10), child: image);
-  }
-
-  Uint8List? _decodeBytes(String text) {
-    var data = text;
-    if (data.startsWith('data:')) {
-      final coma = data.indexOf(',');
-      if (coma < 0) return null;
-      data = data.substring(coma + 1);
-    } else if (data.length < 100 || !_base64.hasMatch(data)) {
-      return null;
-    }
-    try {
-      return base64Decode(base64.normalize(data.replaceAll(RegExp(r'\s'), '')));
-    } on FormatException {
-      return null;
-    }
+    return _message(
+      context,
+      loading ? 'Cargando comprobante...' : 'Comprobante no disponible.',
+    );
   }
 
   Widget _message(BuildContext context, String text) {

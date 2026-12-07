@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import '../../shared/tiempo_real.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,9 +11,11 @@ import '../../theme/tema_panel.dart';
 import '../models/producto_catalogo.dart';
 import '../services/cart_service.dart';
 import '../services/catalogo_repository.dart';
+import '../services/pedidos_repository.dart';
 import '../services/validacion_carrito.dart';
 import 'menu_screen.dart';
 import 'payment_method_screen.dart';
+import 'receipt_sent_screen.dart';
 import '../widgets/bottom_nav.dart';
 
 class CartScreen extends StatelessWidget {
@@ -44,6 +48,7 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
   void initState() {
     super.initState();
     _revisar();
+    _recuperarCheckout();
     escucharCambios(
       {'productos', 'categorias-productos'},
       () => _revisar(silenciosa: true),
@@ -93,6 +98,10 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
   /// Justo antes de pagar se vuelve a revisar el carrito. Si el catálogo no
   /// carga no se bloquea: el servidor valida igual al crear el pedido.
   Future<void> _irAPagar() async {
+    if (PedidosRepository.instance.pedidoPendiente) {
+      await _reintentarPedido();
+      return;
+    }
     if (_abriendoPago) return;
     setState(() => _abriendoPago = true);
     await _revisar();
@@ -105,10 +114,61 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
     );
   }
 
+  Future<void> _recuperarCheckout() async {
+    try {
+      await PedidosRepository.instance.recuperarPendiente();
+    } on ApiException catch (error) {
+      if (mounted && error.code != 'SESION_CAMBIADA_LOCAL') {
+        _avisarCheckout(error.message);
+      }
+    }
+  }
+
+  void _avisarCheckout(String mensaje) => ScaffoldMessenger.of(
+    context,
+  ).mostrarMensaje(mensaje, tipo: TipoMensaje.error, sobreBarraPanel: false);
+
+  Future<void> _reintentarPedido() async {
+    final repo = PedidosRepository.instance;
+    if (repo.enviandoPedido) return;
+    try {
+      final pedido = await repo.reintentar();
+      if (!mounted) return;
+      unawaited(
+        repo.listar(recargar: true).then<void>((_) {}, onError: (Object _) {}),
+      );
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => ReceiptSentScreen(pedido: pedido, lineas: const []),
+        ),
+        (_) => false,
+      );
+    } on ApiException catch (error) {
+      if (mounted && error.code != 'SESION_CAMBIADA_LOCAL') {
+        _avisarCheckout(error.message);
+      }
+    }
+  }
+
+  Widget _pedidoPorConfirmar() {
+    final repo = PedidosRepository.instance;
+    if (!repo.pedidoPendiente) return const SizedBox.shrink();
+    final pal = context.pal;
+    return _aviso(
+      texto: 'Tienes un pedido pendiente de confirmar.',
+      fondo: pal.avisoFondo(const Color(0xFFFFF4E5)),
+      color: pal.avisoTexto(const Color(0xFF8A5A00)),
+      reintentar: repo.enviandoPedido ? null : _reintentarPedido,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: CartService.instance,
+      animation: Listenable.merge([
+        CartService.instance,
+        PedidosRepository.instance,
+      ]),
       builder: (context, _) {
         final cart = CartService.instance;
 
@@ -142,6 +202,7 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
             ),
           ),
         ),
+        _pedidoPorConfirmar(),
         Expanded(
           child: Center(
             child: Padding(
@@ -309,6 +370,7 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
             ],
           ),
         ),
+        _pedidoPorConfirmar(),
         if (_errorCatalogo != null)
           _aviso(
             texto: 'No pudimos revisar la disponibilidad. $_errorCatalogo',

@@ -23,7 +23,8 @@ import 'package:sivpro_app/theme/app_theme.dart';
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
 
-const _urlComprobante = 'https://res.cloudinary.com/demo/comprobantes/c1.png';
+const _urlComprobante =
+    '/api/comprobantes/12345678-1234-1234-1234-123456789abc';
 
 /// 3:00 p. m. en Bogotá (UTC-5) de un jueves.
 final _tresDeLaTarde = DateTime.utc(2026, 11, 26, 20);
@@ -139,14 +140,17 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
     registrarLimpiezaCliente();
   });
-  setUp(() {
-    backend = BackendFalso();
+  setUp(() async {
+    backend = BackendFalso()..loginComo('Cliente');
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
     CuentasPago.cuentaParaPruebas = CuentasPago.cuentaEjemplo;
     addTearDown(() => CuentasPago.cuentaParaPruebas = null);
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     backend.rutas['GET /ventas/mias'] = (_) => respuesta([]);
-    backend.rutas['POST /uploads'] = (_) =>
-        respuesta({'url': _urlComprobante, 'publicId': 'comprobantes/c1'}, 201);
+    backend.rutas['POST /uploads'] = (_) => respuesta({
+      'url': 'https://sivpro-seguridad.invalid$_urlComprobante',
+      'publicId': '12345678-1234-1234-1234-123456789abc',
+    }, 201);
     CatalogoRepository.instance.limpiar();
     PedidosRepository.instance.limpiar();
     CartService.instance.clear();
@@ -154,7 +158,10 @@ void main() {
     Comprobantes.elegir = () async =>
         ArchivoComprobante(nombre: 'comprobante.png', bytes: _png());
   });
-  tearDown(() => HorarioLocal.reloj = DateTime.now);
+  tearDown(() async {
+    HorarioLocal.reloj = DateTime.now;
+    await AuthService.instance.logout();
+  });
 
   testWidgets('el pago inicial copia la llave Bre-B de Bancolombia', (
     tester,
@@ -516,25 +523,87 @@ void main() {
       });
     }
 
-    testWidgets('error de red: no reintenta y pide revisar Mis pedidos', (
+    testWidgets('recupera una respuesta perdida con la misma clave y cuerpo', (
       tester,
     ) async {
       _llenarCarrito();
-      backend.rutas['POST /ventas'] = (_) =>
-          throw http.ClientException('Conexión perdida');
+      final ventas = <String, http.Response>{};
+      backend.rutas['POST /ventas'] = (request) {
+        final clave = request.headers['Idempotency-Key']!;
+        if (ventas.containsKey(clave)) return ventas[clave]!;
+        ventas[clave] = _ventaCreada();
+        throw http.ClientException('Respuesta perdida después de registrar');
+      };
       await _prepararPedido(tester);
       await _tocar(tester, _confirmar());
       expect(
-        find.text(
-          'No pudimos confirmar si tu pedido se registró. Revisa Mis '
-          'pedidos antes de intentarlo otra vez.',
-        ),
+        find.text('No pudimos confirmar el pedido. Reintenta el mismo pedido.'),
         findsOneWidget,
       );
-      expect(backend.a('POST /ventas'), hasLength(1));
-      expect(backend.a('GET /ventas/mias'), hasLength(1));
       expect(CartService.instance.items, hasLength(2));
+      final original = backend.a('POST /ventas').single;
+      await _tocar(
+        tester,
+        find.widgetWithText(ElevatedButton, 'Reintentar pedido'),
+      );
+      final reintento = backend.a('POST /ventas').last;
+      expect(
+        reintento.headers['Idempotency-Key'],
+        original.headers['Idempotency-Key'],
+      );
+      expect(reintento.body, original.body);
+      expect(ventas, hasLength(1));
+      expect(CartService.instance.items, isEmpty);
+      expect(find.byType(ReceiptSentScreen), findsOneWidget);
     });
+
+    test(
+      'recupera el cuerpo guardado y deja intacto un carrito distinto',
+      () async {
+        final repo = PedidosRepository.instance;
+        _llenarCarrito();
+        final carrito = CartService.instance;
+        final cuerpo = cuerpoPedido(
+          items: carrito.items,
+          horaRecogida: '16:30',
+          metodoPago: 'Nequi',
+          comprobante: _urlComprobante,
+        );
+        backend.rutas['POST /ventas'] = (_) =>
+            throw http.ClientException('Respuesta perdida');
+        await expectLater(
+          repo.crear(cuerpo, revisionCarrito: carrito.revision),
+          throwsA(isA<ApiException>()),
+        );
+        final primero = backend.a('POST /ventas').single;
+        repo.limpiar();
+        carrito.updateQuantity(carrito.items.first.id, 3);
+        await repo.recuperarPendiente();
+        expect(repo.pedidoPendiente, isTrue);
+        backend.rutas['POST /ventas'] = (_) => _ventaCreada();
+        await repo.reintentar();
+        final segundo = backend.a('POST /ventas').last;
+        expect(
+          segundo.headers['Idempotency-Key'],
+          primero.headers['Idempotency-Key'],
+        );
+        expect(segundo.body, primero.body);
+        expect(carrito.items.first.cantidad, 3);
+        await repo.crear({
+          ...cuerpo,
+          'pago': {
+            'tipo': 'Nequi',
+            'comprobante':
+                '/api/comprobantes/22345678-1234-1234-1234-123456789abc',
+          },
+        }, revisionCarrito: carrito.revision);
+        expect(
+          backend.a('POST /ventas').last.headers['Idempotency-Key'],
+          isNot(primero.headers['Idempotency-Key']),
+        );
+        expect(carrito.items, isEmpty);
+      },
+    );
 
     testWidgets('doble toque en Confirmar pedido envía una sola vez', (
       tester,

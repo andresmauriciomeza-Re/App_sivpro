@@ -108,26 +108,35 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
     FocusScope.of(context).unfocus();
     final correo = _correoController.text.trim().toLowerCase();
     final telefono = _telefonoController.text.trim();
-    // Mismas reglas que PUT /auth/perfil: correo de hasta 60 caracteres con
-    // el formato del backend y teléfono de 7 a 15 dígitos.
-    final errorContacto = correo.isEmpty
-        ? 'El correo es obligatorio'
-        : telefono.isEmpty
-        ? 'El teléfono es obligatorio'
-        : emailValidator(correo) ?? phoneValidator(telefono);
+    final cambiaCorreo = correo != _correoGuardado.trim().toLowerCase();
+    final cambiaTelefono = telefono != _telefonoGuardado;
+    final errorContacto =
+        (cambiaCorreo ? profileEmailValidator(correo) : null) ??
+        (cambiaTelefono || !cambiaCorreo
+            ? (telefono.isEmpty
+                  ? 'El teléfono es obligatorio'
+                  : phoneValidator(telefono))
+            : null);
     if (errorContacto != null) {
       _showMessage(errorContacto);
       return;
     }
     setState(() => _guardando = true);
+    final auth = AuthService.instance;
+    final revision = auth.revisionSesion;
     try {
-      final usuario = await AuthService.instance.actualizarPerfil(
-        correo: correo,
-        telefono: telefono,
-      );
-      if (!mounted) return;
+      if (cambiaTelefono || !cambiaCorreo) {
+        final usuario = await auth.actualizarTelefono(telefono);
+        if (!mounted) return;
+        setState(() => _actualizarCampos(usuario));
+      }
+      if (cambiaCorreo && mounted && revision == auth.revisionSesion) {
+        setState(() => _guardando = false);
+        await mostrarCambioCorreo(context, correo);
+      }
+      if (!mounted || revision != auth.revisionSesion) return;
       setState(() {
-        _actualizarCampos(usuario);
+        _correoController.text = _correoGuardado;
         _editando = false;
       });
     } on ApiException catch (error) {
@@ -328,6 +337,7 @@ class _PerfilState extends State<_Perfil> with VistaTiempoReal<_Perfil> {
                       keyboardType: TextInputType.emailAddress,
                       maxLength: 60,
                     ),
+                    CorreoPendientePerfil(bloqueado: _editando || _guardando),
                     const SizedBox(height: 16),
 
                     _campoLabel(Icons.phone_outlined, 'Teléfono'),
