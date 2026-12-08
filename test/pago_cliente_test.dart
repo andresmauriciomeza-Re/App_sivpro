@@ -1,27 +1,51 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sivpro_app/auth/auth_service.dart';
+import 'package:sivpro_app/client/screens/cart_screen.dart';
 import 'package:sivpro_app/client/screens/payment_method_screen.dart';
 import 'package:sivpro_app/client/screens/receipt_sent_screen.dart';
 import 'package:sivpro_app/client/services/cart_service.dart';
 import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/comprobantes.dart';
-import 'package:sivpro_app/client/widgets/pago_transferencia.dart';
 import 'package:sivpro_app/client/services/horario_local.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
+import 'package:sivpro_app/client/widgets/pago_transferencia.dart';
 import 'package:sivpro_app/network/api_exception.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 
 import 'support/backend_falso.dart';
 import 'support/catalogo_falso.dart';
+
+const _qrOficial = 'assets/img/bre_b_la_sirena.png';
+
+class _SelectorQr extends FilePicker {
+  String? nombre;
+  Uint8List? png;
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async {
+    nombre = fileName;
+    png = bytes;
+    return nombre;
+  }
+}
 
 const _urlComprobante =
     '/api/comprobantes/12345678-1234-1234-1234-123456789abc';
@@ -100,6 +124,10 @@ Future<void> _elegirHora(WidgetTester tester, String hora) async {
 Future<void> _subirComprobante(WidgetTester tester) =>
     _tocar(tester, find.text('Toca para adjuntar tu comprobante de pago'));
 
+Finder _imagenDeAsset(String ruta) => find.byWidgetPredicate(
+  (widget) => widget is Image && widget.image == AssetImage(ruta),
+);
+
 Finder _confirmar() => find.widgetWithText(ElevatedButton, 'Confirmar pedido');
 
 /// Abre Nequi, elige las 4:30 p. m. y sube un PNG.
@@ -143,8 +171,6 @@ void main() {
   setUp(() async {
     backend = BackendFalso()..loginComo('Cliente');
     await AuthService.instance.login('ana@correo.com', 'Clave1234');
-    CuentasPago.cuentaParaPruebas = CuentasPago.cuentaEjemplo;
-    addTearDown(() => CuentasPago.cuentaParaPruebas = null);
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     backend.rutas['GET /ventas/mias'] = (_) => respuesta([]);
     backend.rutas['POST /uploads'] = (_) => respuesta({
@@ -169,7 +195,98 @@ void main() {
     _llenarCarrito();
     await _montar(tester);
     await _tocar(tester, find.text('Bancolombia'));
-    await comprobarCopiaBreB(tester, '900 123 456 789');
+    await comprobarCopiaBreB(tester, '0092157845');
+  });
+
+  test('Nequi y Bancolombia comparten la llave con ceros y el PNG oficial', () {
+    expect(CuentasPago.habilitados, ['Nequi', 'Bancolombia']);
+    final nequi = CuentasPago.cuenta('Nequi');
+    expect(nequi, (
+      llave: '0092157845',
+      titular: 'La Sirena Pizza',
+      qrAsset: _qrOficial,
+    ));
+    expect(CuentasPago.cuenta('Bancolombia'), nequi);
+    expect(CuentasPago.cuenta('Efectivo'), isNull);
+  });
+
+  testWidgets(
+    'en un día cerrado el checkout y el portapapeles usan el precio actualizado',
+    (tester) async {
+      // Lunes a las 3 p. m. en Bogotá, con turnos de recogida todavía disponibles.
+      HorarioLocal.reloj = () => DateTime.utc(2026, 11, 23, 20);
+      expect(HorarioLocal.abierto(), isFalse);
+      CartService.instance.addItem(
+        lineaCarrito(
+          idProducto: 1,
+          nombre: 'Pizza Pollo',
+          precio: 12000,
+          cantidad: 2,
+          adiciones: [coca()],
+        ),
+      );
+
+      String? copiado;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (
+        llamada,
+      ) async {
+        if (llamada.method == 'Clipboard.setData') {
+          copiado = (llamada.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.claro, home: const CartScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(r'$36.000'), findsWidgets);
+      await _tocar(tester, find.text('Ir a pagar'));
+      expect(find.text(r'$36.000'), findsOneWidget);
+      expect(find.text(CuentasPago.noDisponible), findsNothing);
+
+      await _tocar(tester, find.text('Nequi'));
+      expect(find.text('La Sirena Pizza · Nequi'), findsOneWidget);
+      expect(find.text('0092157845'), findsOneWidget);
+      expect(find.text(r'Importe a transferir: $36.000 COP'), findsOneWidget);
+      await _tocar(tester, find.byTooltip('Copiar importe'));
+      expect(copiado, '36000');
+      await _elegirHora(tester, '4:30 p. m.');
+      expect(tester.takeException(), isNull);
+      expect(backend.a('POST /uploads'), isEmpty);
+      expect(backend.a('POST /ventas'), isEmpty);
+    },
+  );
+
+  testWidgets('amplía el QR y guarda los bytes originales', (tester) async {
+    final selector = _SelectorQr();
+    FilePicker.platform = selector;
+    _llenarCarrito();
+    await _montar(tester, ancho: 360, alto: 800);
+    await _tocar(tester, find.text('Nequi'));
+    final ampliacion = find.byTooltip('Ampliar QR Bre-B');
+    await _tocar(tester, ampliacion);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await _tocar(tester, find.byTooltip('Cerrar QR ampliado'));
+    final pngOriginal = await rootBundle.load(_qrOficial);
+    await _tocar(tester, find.text('Guardar QR'));
+    expect(selector.nombre, 'qr-bre-b-la-sirena-pizza.png');
+    expect(
+      selector.png,
+      orderedEquals(
+        pngOriginal.buffer.asUint8List(
+          pngOriginal.offsetInBytes,
+          pngOriginal.lengthInBytes,
+        ),
+      ),
+    );
   });
 
   group('cuerpo de POST /ventas', () {
@@ -660,6 +777,11 @@ void main() {
         addTearDown(() => ModoOscuroController.instance.cambiar(false));
         _llenarCarrito();
         await _montar(tester, ancho: 600, letra: 1.3);
+        for (final marca in ['nequi', 'bancolombia']) {
+          final logo = _imagenDeAsset('assets/img/logo_$marca.png');
+          expect(logo, findsOneWidget);
+          expect(tester.widget<Image>(logo).fit, BoxFit.contain);
+        }
         await _tocar(tester, find.text('Nequi'));
         await _elegirHora(tester, '4:30 p. m.');
         await _subirComprobante(tester);
@@ -667,11 +789,10 @@ void main() {
           Theme.of(tester.element(find.text('Confirmar pedido'))).brightness,
           oscuro ? Brightness.dark : Brightness.light,
         );
-        // El piloto usa la llave de ejemplo sin renderizar un QR de pago.
-        expect(find.byType(Image), findsNothing);
+        expect(_imagenDeAsset(_qrOficial), findsOneWidget);
         expect(
           find.text('Datos de prueba. No hagas transferencias.'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       });

@@ -22,7 +22,6 @@ import '../../shared/medidas_accion.dart';
 import '../../shared/mensaje_app.dart';
 import '../../shared/modo_oscuro_controller.dart';
 import '../../shared/modulos_moviles.dart';
-import '../../shared/presentacion_perfil.dart';
 import '../../shared/pending_sales_service.dart';
 import '../../shared/search.dart';
 import '../../shared/validators.dart';
@@ -45,7 +44,6 @@ import '../widgets/barra_navegacion_admin.dart';
 import '../widgets/module_card.dart';
 import '../widgets/period_selector.dart';
 import '../../shared/tarjeta_cuenta_google.dart';
-import '../../shared/tarjeta_modo_oscuro.dart';
 import 'admin_dashboard_screen.dart';
 
 part 'purchases/admin_profile.dart';

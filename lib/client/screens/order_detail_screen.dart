@@ -21,6 +21,7 @@ import '../services/pedidos_repository.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/estado_pedido.dart';
 import '../widgets/imagen_producto.dart';
+import '../widgets/logo_metodo_pago.dart';
 import '../widgets/pago_transferencia.dart';
 import 'my_orders_screen.dart';
 import '../../shared/mensaje_app.dart';
@@ -822,12 +823,13 @@ class _DetalleState extends State<_Detalle> with VistaTiempoReal<_Detalle> {
                               ),
                             ),
                             alignment: Alignment.center,
-                            child: Icon(
-                              metodo == 'Bancolombia'
-                                  ? Icons.account_balance
-                                  : Icons.smartphone,
-                              size: 18,
-                              color: pal.texto(Colors.black87),
+                            child: LogoMetodoPago(
+                              metodo: metodo,
+                              alternativo: Icon(
+                                Icons.smartphone,
+                                size: 18,
+                                color: pal.texto(Colors.black87),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1349,7 +1351,7 @@ class _CompletarPagoState extends State<_CompletarPago> {
             ),
             if (metodo != null) ...[
               const SizedBox(height: 16),
-              TarjetaCuentaDestino(metodo: metodo),
+              TarjetaCuentaDestino(metodo: metodo, importe: resumen.falta),
               const SizedBox(height: 16),
               TarjetaComprobante(
                 comprobante: _comprobante,

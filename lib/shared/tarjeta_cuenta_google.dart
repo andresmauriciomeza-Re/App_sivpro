@@ -18,11 +18,15 @@ class TarjetaCuentaGoogle extends StatefulWidget {
     super.key,
     required this.bloqueada,
     this.radio = 24,
+    this.integrada = false,
     this.sobreBarraPanel = true,
   });
 
   final bool bloqueada;
   final double radio;
+
+  /// Integra el contenido en una tarjeta de preferencias del personal.
+  final bool integrada;
   final bool sobreBarraPanel;
 
   @override
@@ -166,6 +170,135 @@ class _TarjetaCuentaGoogleState extends State<TarjetaCuentaGoogle> {
           ? p.exitoTexto(AppColors.bannerGreenFg)
           : p.secundario(AppColors.muted);
 
+      const fondoLogo = Color(0xFFFCE5E3);
+      final logo = Image.asset(
+        'assets/img/google_g.png',
+        width: widget.integrada ? 21 : 24,
+        height: widget.integrada ? 21 : 24,
+        excludeFromSemantics: true,
+      );
+      final resumen = Row(
+        crossAxisAlignment: widget.integrada
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          if (widget.integrada)
+            CircleAvatar(
+              radius: 17,
+              backgroundColor: p.rojoSuave(fondoLogo),
+              child: logo,
+            )
+          else
+            Padding(padding: const EdgeInsets.only(top: 3), child: logo),
+          SizedBox(width: widget.integrada ? 10 : 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Cuenta de Google',
+                  style: GoogleFonts.poppins(
+                    color: p.texto(AppColors.ink),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Icon(icono, color: colorEstado, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        estado,
+                        style: GoogleFonts.poppins(
+                          color: colorEstado,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      final textoAccion = widget.integrada
+          ? switch (vinculado) {
+              true => 'Desvincular',
+              false => 'Vincular',
+              null => accion,
+            }
+          : accion;
+      final boton = TextButton(
+        onPressed: !_puedeActuar
+            ? null
+            : vinculado == null
+            ? _actualizarDesdeTarjeta
+            : () => _gestionarVinculo(desvincular: vinculado),
+        style: TextButton.styleFrom(
+          foregroundColor: p.rojo(
+            widget.integrada ? const Color(0xFFC32828) : AppColors.red,
+          ),
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+        child: _ocupada || _auth.cambioGoogleEnCurso
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Operación con Google en curso',
+                ),
+              )
+            : Text(textoAccion, textAlign: TextAlign.end),
+      );
+      final ayuda = Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          detalle ?? '',
+          style: GoogleFonts.poppins(
+            color: p.secundario(AppColors.muted),
+            fontSize: 12,
+          ),
+        ),
+      );
+      if (widget.integrada) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Divider(height: 1, color: p.borde(const Color(0xFFF0E5E1))),
+            const SizedBox(height: 5),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final escala = MediaQuery.textScalerOf(context).scale(14) / 14;
+                if (vinculado != null && constraints.maxWidth >= 260 * escala) {
+                  return Row(
+                    children: [
+                      Expanded(child: resumen),
+                      boton,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    resumen,
+                    if (vinculado == null) ayuda,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: boton,
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      }
+
       return Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Material(
@@ -179,88 +312,9 @@ class _TarjetaCuentaGoogleState extends State<TarjetaCuentaGoogle> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Image.asset(
-                        'assets/img/google_g.png',
-                        width: 24,
-                        height: 24,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Cuenta de Google',
-                            style: GoogleFonts.poppins(
-                              color: p.texto(AppColors.ink),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Icon(icono, color: colorEstado, size: 16),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  estado,
-                                  style: GoogleFonts.poppins(
-                                    color: colorEstado,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (detalle != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      detalle,
-                      style: GoogleFonts.poppins(
-                        color: p.secundario(AppColors.muted),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    onPressed: !_puedeActuar
-                        ? null
-                        : vinculado == null
-                        ? _actualizarDesdeTarjeta
-                        : () => _gestionarVinculo(desvincular: vinculado),
-                    style: TextButton.styleFrom(
-                      foregroundColor: p.rojo(AppColors.red),
-                      minimumSize: const Size(48, 48),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    child: _ocupada || _auth.cambioGoogleEnCurso
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              semanticsLabel: 'Operación con Google en curso',
-                            ),
-                          )
-                        : Text(accion, textAlign: TextAlign.end),
-                  ),
-                ),
+                resumen,
+                if (detalle != null) ayuda,
+                Align(alignment: AlignmentDirectional.centerEnd, child: boton),
               ],
             ),
           ),

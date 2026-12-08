@@ -448,7 +448,30 @@ void main() {
     });
   }
 
+  testWidgets(
+    'Mi Perfil desplaza la tarjeta de identidad y mantiene la barra',
+    (tester) async {
+      await entrar();
+      await abrir(tester, () => const ProfileScreen(), null, alto: 450);
+      final encabezado = find.text('La Sirena Pizza');
+      final barra = find.byType(ModuleBottomNav);
+      final posicion = tester.getTopLeft(encabezado);
+      final posicionBarra = tester.getTopLeft(barra);
+      final cuerpo = find.byType(SingleChildScrollView);
+      await tester.drag(cuerpo, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(encabezado).dy, lessThan(posicion.dy));
+      expect(tester.getTopLeft(barra), posicionBarra);
+
+      await tester.drag(cuerpo, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(encabezado), posicion);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final (nombre, pantalla, menu, consulta) in pantallas) {
+    if (nombre == 'Mi Perfil') continue;
     testWidgets('$nombre: encabezado sin barra que se va con el scroll y '
         'vuelve; jalar sigue actualizando', (tester) async {
       await entrar();

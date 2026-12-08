@@ -396,11 +396,12 @@ void main() {
     await AuthService.instance.login('ana@correo.com', 'Clave1234');
     await montar(tester, const ProfileScreen());
     expect(find.textContaining(RegExp(r'^\d+/(60|15)$')), findsNothing);
-    final campos = tester.widgetList<TextField>(find.byType(TextField));
-    expect([for (final c in campos) c.maxLength], [60, 15]);
+    expect(find.byType(TextField), findsNothing);
 
     await tester.tap(find.text('Editar'));
     await tester.pump();
+    final campos = tester.widgetList<TextField>(find.byType(TextField));
+    expect([for (final c in campos) c.maxLength], [60, 15]);
     await tester.enterText(find.byType(TextField).at(0), 'a' * 80);
     await tester.enterText(find.byType(TextField).at(1), '9' * 30);
     await tester.pump();
