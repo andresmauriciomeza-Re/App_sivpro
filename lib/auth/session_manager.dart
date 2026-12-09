@@ -25,6 +25,7 @@ class SessionManager with WidgetsBindingObserver {
 
   Timer? _timer;
   Timer? _timerPermisos;
+  StreamSubscription<CambioTiempoReal>? _suscripcionPermisos;
   int? _revisionConsultada;
   Usuario? _perfilAnterior;
   DateTime? _ultimaActividad;
@@ -39,6 +40,9 @@ class SessionManager with WidgetsBindingObserver {
     AuthService.instance.addListener(_alCambiarSesion);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(TiempoReal.instance);
+    _suscripcionPermisos ??= TiempoReal.instance.cambios.listen((cambio) {
+      if (cambio.recurso == 'permisos') unawaited(_validarAcceso());
+    });
     AuthService.instance.addSessionClearedListener(_alCerrarSesion);
     _alCambiarSesion();
   }

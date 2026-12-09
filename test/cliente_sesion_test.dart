@@ -712,6 +712,26 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets('un evento de permisos actualiza el perfil del empleado', (
+      tester,
+    ) async {
+      await iniciar(tester, 'Empleado', permisos: [_verVentas]);
+      await tester.pump();
+      expect(eventos.tieneConexion, isTrue);
+
+      backend.rutas['GET /auth/me'] = (_) =>
+          respuesta(usuarioJson(rol: 'Empleado', permisos: [_verClientes]));
+      eventos.cambio('permisos', null);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(AuthService.instance.usuario?.permisos, hasLength(1));
+      expect(AuthService.instance.usuario?.permisos.single.nombre, 'Clientes');
+      expect(backend.a('GET /auth/me'), hasLength(1));
+      await AuthService.instance.logout();
+      await tester.pump();
+    });
+
     testWidgets(
       'sesion-cerrada limpia la sesión, muestra el login y no reconecta',
       (tester) async {
