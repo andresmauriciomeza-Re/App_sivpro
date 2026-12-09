@@ -30,6 +30,7 @@ dependencies:
 
   material_ui: any
   device_info_plus: ^12.4.0
+  firebase_messaging: ^17.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

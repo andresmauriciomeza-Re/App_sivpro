@@ -45,6 +45,7 @@ class AuthService extends ChangeNotifier {
   Future<void> Function() _inicializarGoogle = _inicializarSdkGoogle;
   Future<String?> Function() _obtenerIdentidadGoogle = _obtenerTokenFirebase;
   final List<VoidCallback> _limpiezas = [];
+  final List<Future<void> Function()> _limpiezasAntesDeSesion = [];
 
   /// Informa al gestor de navegación que una sesión activa terminó.
   void Function(String mensaje, {required bool confirmada})? onSesionTerminada;
@@ -78,6 +79,20 @@ class AuthService extends ChangeNotifier {
   /// carrito del cliente). Se ejecuta al terminar una sesión y al iniciar otra.
   void addSessionClearedListener(VoidCallback limpiar) =>
       _limpiezas.add(limpiar);
+
+  /// Inicia desvinculaciones que necesitan el JWT antes de borrar la sesión.
+  void addBeforeSessionClearedListener(Future<void> Function() limpiar) =>
+      _limpiezasAntesDeSesion.add(limpiar);
+
+  Future<void> _notificarAntesDeLimpiarSesion() async {
+    for (final limpiar in _limpiezasAntesDeSesion) {
+      try {
+        await limpiar();
+      } on Exception catch (error) {
+        debugPrint('No se pudo iniciar la limpieza previa: ${error.runtimeType}');
+      }
+    }
+  }
 
   void _ejecutarLimpiezas() {
     _solicitudCorreo = null;
@@ -405,6 +420,7 @@ class AuthService extends ChangeNotifier {
     Usuario usuario, {
     required bool tradicional,
   }) async {
+    if (isAuthenticated) await _notificarAntesDeLimpiarSesion();
     final revision = ++_revisionSesion;
     _ejecutarLimpiezas();
     _token = token;
@@ -760,6 +776,7 @@ class AuthService extends ChangeNotifier {
   /// Limpia primero la memoria (usuario y permisos) y siempre notifica, aunque
   /// falle el borrado del token, para que la app pueda volver al login.
   Future<void> _limpiarSesion() async {
+    if (isAuthenticated) await _notificarAntesDeLimpiarSesion();
     final revision = ++_revisionSesion;
     _token = null;
     _usuario = null;
