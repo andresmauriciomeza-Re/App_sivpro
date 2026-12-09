@@ -249,6 +249,19 @@ mixin VistaTiempoReal<T extends StatefulWidget> on State<T> {
   int? _generacionConsulta;
 
   bool _aunqueCubierta = false;
+  VoidCallback? _programarAlMostrar;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_programarAlMostrar == null) return;
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _avisoTiempoReal?.cancel();
+    } else if (_pendienteTiempoReal) {
+      _programarAlMostrar!();
+    }
+  }
+
   String? _errorAcceso;
 
   bool retirarContenidoDenegado(
@@ -325,12 +338,14 @@ mixin VistaTiempoReal<T extends StatefulWidget> on State<T> {
     Future<void> Function() recargar, {
     bool Function()? ocupada,
     bool aunqueCubierta = false,
+    bool soloVisible = false,
   }) {
     _ocupada = ocupada;
     _aunqueCubierta = aunqueCubierta;
     final servicio = TiempoReal.instance;
     void programar() {
       _avisoTiempoReal?.cancel();
+      if (soloVisible && _vistaOcupada) return;
       _avisoTiempoReal = Timer(const Duration(milliseconds: 700), () async {
         if (!mounted || !_pendienteTiempoReal || _consultandoTiempoReal) return;
         if (!_vigente(servicio)) {
@@ -356,6 +371,7 @@ mixin VistaTiempoReal<T extends StatefulWidget> on State<T> {
       });
     }
 
+    if (soloVisible) _programarAlMostrar = programar;
     _suscripcionTiempoReal = servicio.cambios.listen((cambio) {
       if (cambio.recurso == null || recursos.contains(cambio.recurso)) {
         _generacionAviso = servicio._generacionSesion;

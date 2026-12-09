@@ -14,7 +14,6 @@ import 'package:sivpro_app/client/screens/my_orders_screen.dart';
 import 'package:sivpro_app/client/screens/order_detail_screen.dart';
 import 'package:sivpro_app/client/services/catalogo_repository.dart';
 import 'package:sivpro_app/client/services/comprobantes.dart';
-import 'package:sivpro_app/client/widgets/pago_transferencia.dart';
 import 'package:sivpro_app/client/services/limpieza_sesion_cliente.dart';
 import 'package:sivpro_app/client/services/pedidos_repository.dart';
 import 'package:sivpro_app/client/widgets/estado_pedido.dart';
@@ -84,8 +83,6 @@ void main() {
   });
   setUp(() {
     backend = BackendFalso();
-    CuentasPago.cuentaParaPruebas = CuentasPago.cuentaEjemplo;
-    addTearDown(() => CuentasPago.cuentaParaPruebas = null);
     backend.rutas['GET /productos'] = (_) => respuesta(catalogoPedidos);
     backend.rutas['GET /ventas/mias'] = (_) => respuesta([ventaFila()]);
     backend.rutas['GET /ventas/mias/41'] = (_) => respuesta(ventaFila());
@@ -330,6 +327,14 @@ void main() {
       expect(find.text('\$56.000'), findsOneWidget);
       expect(find.text('Hora de recogida: 6:30 p. m.'), findsOneWidget);
       expect(find.text('Transferencia · Nequi'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image == const AssetImage('assets/img/logo_nequi.png'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text('Recibido: \$0 · En revisión: \$56.000 · Falta: \$0'),
         findsOneWidget,
@@ -687,7 +692,8 @@ void main() {
         expect(tester.widget<ElevatedButton>(enviar).onPressed, isNull);
 
         await _tocar(tester, find.text('Nequi'));
-        await comprobarCopiaBreB(tester, '310 555 1234');
+        await comprobarCopiaBreB(tester, '0092157845');
+        expect(find.text(r'Importe a transferir: $20.000 COP'), findsOneWidget);
         await _tocar(
           tester,
           find.text('Toca para adjuntar tu comprobante de pago'),

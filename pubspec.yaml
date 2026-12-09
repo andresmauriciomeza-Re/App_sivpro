@@ -41,6 +41,9 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/img/bre_b_la_sirena.png
+    - assets/img/logo_nequi.png
+    - assets/img/logo_bancolombia.png
     - assets/img/Coca-Cola.png
     - assets/img/fondo_autenticacion.png
     - assets/img/fondo_splash_blanc4.jpg

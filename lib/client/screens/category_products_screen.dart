@@ -40,7 +40,6 @@ class _Categoria extends StatefulWidget {
 
 class _CategoriaState extends State<_Categoria>
     with VistaTiempoReal<_Categoria> {
-  static const Color fondoClaro = Color(0xFFFCF7F5);
   static const Color splashRojo = Color(0xE6C32828);
 
   // (el índice de la barra de navegación ahora lo maneja AppBottomNav)
@@ -185,7 +184,7 @@ class _CategoriaState extends State<_Categoria>
     final pal = context.pal;
     final contenido = _buildContenido();
     return Scaffold(
-      backgroundColor: pal.fondo(fondoClaro),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -54,7 +54,6 @@ class _Bebidas extends StatefulWidget {
 }
 
 class _BebidasState extends State<_Bebidas> {
-  static const Color fondoClaro = Color(0xFFFCF7F5);
   static const Color splashRojo = Color(0xE6C32828);
 
   /// null = "Todas".
@@ -71,7 +70,7 @@ class _BebidasState extends State<_Bebidas> {
     ];
     final escala = MediaQuery.textScalerOf(context).scale(1);
     return Scaffold(
-      backgroundColor: pal.fondo(fondoClaro),
+      backgroundColor: pal.fondoPanel,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

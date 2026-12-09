@@ -13,7 +13,7 @@ conectado por USB usa el túnel ADB. En un emulador usa `10.0.2.2` como host.
 Los perfiles de VS Code ya contienen ambas configuraciones.
 
 ```powershell
-flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://127.0.0.1:3001/api --dart-define=SIVPRO_PILOT_HEADER=personal-374 --dart-define=SIVPRO_BREB_EJEMPLOS=true --dart-define=GOOGLE_SIGN_IN_ENABLED=true --dart-define=SIVPRO_REVOCACION_HABILITADA=false
+flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://127.0.0.1:3001/api --dart-define=SIVPRO_PILOT_HEADER=personal-374 --dart-define=SIVPRO_BREB_EJEMPLOS=false --dart-define=GOOGLE_SIGN_IN_ENABLED=true --dart-define=SIVPRO_REVOCACION_HABILITADA=false
 adb devices -l
 adb reverse tcp:3001 tcp:3001
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
@@ -36,7 +36,7 @@ puerto en los dos extremos del túnel.
 
 ```powershell
 curl.exe -fsS -i http://127.0.0.1:3002/api/health
-flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://127.0.0.1:3002/api --dart-define=SIVPRO_PILOT_HEADER=seguridad-3841 --dart-define=SIVPRO_BREB_EJEMPLOS=true --dart-define=GOOGLE_SIGN_IN_ENABLED=false --dart-define=SIVPRO_REVOCACION_HABILITADA=true
+flutter build apk --debug --no-pub --dart-define=API_BASE_URL=http://127.0.0.1:3002/api --dart-define=SIVPRO_PILOT_HEADER=seguridad-3841 --dart-define=SIVPRO_BREB_EJEMPLOS=false --dart-define=GOOGLE_SIGN_IN_ENABLED=false --dart-define=SIVPRO_REVOCACION_HABILITADA=true
 adb reverse tcp:3002 tcp:3002
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 adb shell am start -n com.example.sivpro_app/.MainActivity
@@ -51,16 +51,11 @@ ese servidor.
 
 ### Transferencias Bre-B
 
-Nequi y Bancolombia se habilitan de forma independiente. El piloto
-puede mostrar las llaves de ejemplo del checkout React con una indicación
-visible de prueba. Los destinos de demostración que React usa en sus QR
-dinámicos requieren permanecer fuera del APK.
-
-En release, cada medio requiere `SIVPRO_<MEDIO>_LLAVE` y
-`SIVPRO_<MEDIO>_QR_HTTPS` autorizados. Los prefijos son `SIVPRO_NEQUI` y
-`SIVPRO_BANCOLOMBIA`. `_CUENTA` y `_TITULAR` son campos opcionales de
-presentación. La persona responsable confirma que el QR escanea y coincide
-con el titular, la llave y el método oficiales sin completar una transferencia.
+Nequi y Bancolombia usan el mismo destino oficial de La Sirena Pizza.
+El QR estático se empaqueta en `assets/img/bre_b_la_sirena.png` y la llave se
+configura como texto en `CuentasPago`. Conserva
+`SIVPRO_BREB_EJEMPLOS=false`. En los pilotos, verifica la interfaz y usa
+comprobantes y pedidos aislados.
 
 ## Firma de producción
 

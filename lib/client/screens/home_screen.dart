@@ -18,7 +18,6 @@ import 'product_detail_screen.dart';
 const Color _rojoInicio = Color(0xFFE0472B);
 const Color _textoInicio = Color(0xFF1F1B1B);
 const Color _grisInicio = Color(0xFF8A8A8A);
-const Color _fondoInicio = Color(0xFFF7F5F2);
 const Color _verdeAbierto = Color(0xFF2E7D32);
 
 class HomeScreen extends StatelessWidget {
@@ -96,7 +95,7 @@ class _InicioState extends State<_Inicio> with VistaTiempoReal<_Inicio> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.pal.fondo(_fondoInicio),
+      backgroundColor: context.pal.fondoPanel,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16),

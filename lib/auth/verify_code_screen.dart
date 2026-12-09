@@ -93,9 +93,12 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
   }
 
   void _showMessage(String message, [TipoMensaje tipo = TipoMensaje.error]) {
-    ScaffoldMessenger.of(
-      context,
-    ).mostrarMensaje(message, tipo: tipo, sobreBarraPanel: false);
+    ScaffoldMessenger.of(context).mostrarMensaje(
+      message,
+      tipo: tipo,
+      sobreBarraPanel: false,
+      fondoSuave: true,
+    );
   }
 
   Future<void> _onVerificar() async {
@@ -133,7 +136,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
         widget.email,
       );
       if (!mounted) return;
-      _showMessage(mensaje, TipoMensaje.informacion);
+      _showMessage(mensaje, TipoMensaje.exito);
       _iniciarEspera();
     } on ApiException catch (error) {
       if (!mounted) return;

@@ -21,6 +21,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
   String? _tipoFilter; // null = todos
   bool? _estadoFilter; // null = todos
   List<Insumo> _supplies = const [];
+  Map<int, _StockReading> _readings = const {};
   bool _loading = true;
   String? _error;
 
@@ -28,7 +29,11 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
   void initState() {
     super.initState();
     _load();
-    escucharCambios({'insumos'}, () => _load(silent: true, silenciosa: true));
+    escucharCambios(
+      {'insumos'},
+      () => _load(silent: true, silenciosa: true),
+      soloVisible: true,
+    );
   }
 
   Future<void> _load({bool silent = false, bool silenciosa = false}) =>
@@ -44,6 +49,10 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
           unawaited(NotificacionesLocal.instance.desdeInsumos(supplies));
           if (!aceptarRecarga(silenciosa)) return;
           setState(() {
+            _readings = {
+              for (final supply in supplies)
+                supply.id: _StockReading(supply, _readings[supply.id]),
+            };
             _supplies = supplies;
             _loading = false;
             _error = null;
@@ -53,6 +62,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
           if (error is ApiException && error.statusCode == 403) {
             setState(() {
               _supplies = const [];
+              _readings = const {};
               _loading = false;
               _error = error.message;
             });
@@ -132,7 +142,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
                           Expanded(
                             child: _summaryChip(
                               '$lowCount',
-                              'Bajo mínimo',
+                              'En o bajo el mínimo',
                               context.pal.avisoFondo(Color(0xFFF5D9A5)),
                             ),
                           ),
@@ -326,7 +336,7 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
   }
 
   Widget _summaryChip(String count, String label, Color borderColor) {
-    final isWarning = label == 'Bajo mínimo';
+    final isWarning = label == 'En o bajo el mínimo';
     final isEmpty = label == 'Agotados';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -362,11 +372,14 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
   }
 
   Widget _buildSupplyCard(BuildContext context, Insumo supply, double presion) {
+    final reading = _readings[supply.id]!;
     final level = _SupplyLevel.of(supply);
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => _SupplyDetailScreen(supply: supply)),
+        MaterialPageRoute(
+          builder: (_) => _SupplyDetailScreen(reading: reading),
+        ),
       ),
       child: Container(
         padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
@@ -388,25 +401,16 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  supply.codigo,
+                  '${supply.codigo} · ${supply.categoriaNombre ?? 'Sin categoría'}',
                   style: GoogleFonts.poppins(
                     color: context.pal.secundario(PurchasesScreen.muted),
                     fontSize: 12,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    supply.categoriaNombre ?? supply.tipo,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(
-                      color: context.pal.secundario(PurchasesScreen.muted),
-                      fontSize: 12,
-                    ),
                   ),
                 ),
                 _SupplyLevelBadge(level: level),
@@ -423,40 +427,14 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
             ),
             Text(
               '${supply.tipo} • Unidad: ${supply.unidadMedida}'
-              '${supply.estado ? '' : ' • Inactivo'}',
+              ' • ${supply.estado ? 'Activo' : 'Inactivo'}',
               style: GoogleFonts.poppins(
                 color: context.pal.secundario(PurchasesScreen.muted),
                 fontSize: 12,
               ),
             ),
             const SizedBox(height: 12),
-            _StockBar(supply: supply, level: level),
-            const SizedBox(height: 8),
-            Text.rich(
-              TextSpan(
-                style: GoogleFonts.poppins(
-                  color: context.pal.secundario(PurchasesScreen.muted),
-                  fontSize: 12,
-                ),
-                children: [
-                  const TextSpan(text: 'Stock actual: '),
-                  TextSpan(
-                    text:
-                        '${_formatAmount(supply.stockActual)} '
-                        '${supply.unidadMedida}',
-                    style: TextStyle(
-                      color: level.colorEn(context.pal),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  TextSpan(
-                    text:
-                        '   Mín.: ${_formatAmount(supply.stockMinimo)}'
-                        '   Máx.: ${_formatAmount(supply.stockMaximo)}',
-                  ),
-                ],
-              ),
-            ),
+            _StockSummary(reading: reading),
           ],
         ),
       ),
@@ -464,38 +442,170 @@ class _SupplyManagementScreenState extends State<_SupplyManagementScreen>
   }
 }
 
-/// Nivel de existencias de un insumo frente a su mínimo y máximo.
-enum _SupplyLevel {
-  ok('OK', Color(0xFF3D824B), Color(0xFFE3F2E5)),
-  low('Bajo mínimo', PurchasesScreen.red, Color(0xFFFFE8EB)),
-  empty('Agotado', PurchasesScreen.red, Color(0xFFFFE8EB)),
-  over('Sobre máximo', Color(0xFFB65D0A), Color(0xFFFFF3DF));
+/// La lectura anterior vive en la vista, incluso si se filtra la tarjeta.
+class _StockReading {
+  factory _StockReading(Insumo supply, [_StockReading? previous]) {
+    if (previous?.supply.unidadMedida != supply.unidadMedida) previous = null;
+    final required = math.max(
+      0.0,
+      math.max(supply.stockActual, supply.stockMinimo),
+    );
+    final priorScale = previous?.limit ?? 0.0;
+    final limit = priorScale > 0 && priorScale >= required
+        ? priorScale
+        : _roundedLimit(required);
+    final difference = previous == null
+        ? 0.0
+        : supply.stockActual - previous.supply.stockActual;
+    return _StockReading._(
+      supply,
+      limit,
+      difference == 0 || !difference.isFinite ? null : difference,
+    );
+  }
 
-  const _SupplyLevel(this.label, this.color, this.background);
+  const _StockReading._(this.supply, this.limit, this.change);
+
+  final Insumo supply;
+  final double limit;
+  final double? change;
+
+  static double _roundedLimit(double required) {
+    if (required == 0) return 1;
+    final target = required * 1.1;
+    if (!target.isFinite) return required;
+    final magnitude = math
+        .pow(10, (math.log(target) / math.ln10).floor())
+        .toDouble();
+    if (magnitude == 0) return target;
+    for (final step in [1, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+      final candidate = step * magnitude;
+      if (candidate >= target) return candidate.isFinite ? candidate : target;
+    }
+    return target;
+  }
+}
+
+enum _SupplyLevel {
+  ok(
+    'Sobre el mínimo',
+    'sobre el mínimo',
+    Color(0xFF2D713C),
+    Color(0xFFE3F2E5),
+  ),
+  low('Bajo mínimo', 'bajo el mínimo', PurchasesScreen.red, Color(0xFFFFE8EB)),
+  minimum(
+    'En el mínimo',
+    'en el mínimo',
+    PurchasesScreen.red,
+    Color(0xFFFFE8EB),
+  ),
+  empty('Agotado', 'agotado', PurchasesScreen.red, Color(0xFFFFE8EB));
+
+  const _SupplyLevel(this.label, this.description, this.color, this.background);
 
   final String label;
+  final String description;
   final Color color;
   final Color background;
 
-  /// Color del nivel según el tema (en claro, [color] tal cual).
-  Color colorEn(PaletaApp p) => switch (this) {
-    ok => p.exitoTexto(color),
-    over => p.avisoTexto(color),
-    low || empty => p.rojo(color),
-  };
+  Color colorEn(PaletaApp p) =>
+      this == ok ? p.exitoTexto(color) : p.rojo(color);
 
-  /// Fondo del nivel según el tema (en claro, [background] tal cual).
-  Color fondoEn(PaletaApp p) => switch (this) {
-    ok => p.exitoFondo(background),
-    over => p.avisoFondo(background),
-    low || empty => p.errorFondo(background),
-  };
+  Color fondoEn(PaletaApp p) =>
+      this == ok ? p.exitoFondo(background) : p.errorFondo(background);
 
   static _SupplyLevel of(Insumo supply) {
-    if (supply.agotado) return _SupplyLevel.empty;
-    if (supply.bajoMinimo) return _SupplyLevel.low;
-    if (supply.sobreMaximo) return _SupplyLevel.over;
-    return _SupplyLevel.ok;
+    if (supply.agotado) return empty;
+    if (supply.stockActual == supply.stockMinimo) return minimum;
+    return supply.bajoMinimo ? low : ok;
+  }
+}
+
+class _StockSummary extends StatelessWidget {
+  const _StockSummary({required this.reading});
+
+  final _StockReading reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final supply = reading.supply;
+    final level = _SupplyLevel.of(supply);
+    final pal = context.pal;
+    final difference = _stockQuantity(
+      (supply.stockActual - supply.stockMinimo).abs(),
+      supply.unidadMedida,
+    );
+    final message = switch (level) {
+      _SupplyLevel.ok => '$difference por encima del mínimo.',
+      _SupplyLevel.low => 'Faltan $difference para alcanzar el mínimo.',
+      _SupplyLevel.minimum => 'Insumo en el nivel mínimo.',
+      _SupplyLevel.empty => 'Sin existencias disponibles.',
+    };
+    final change = reading.change;
+    final labelStyle = GoogleFonts.poppins(
+      color: pal.secundario(PurchasesScreen.muted),
+      fontSize: 12,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Stock actual', style: labelStyle),
+                  Text(
+                    _stockQuantity(supply.stockActual, supply.unidadMedida),
+                    style: GoogleFonts.poppins(
+                      color: level.colorEn(pal),
+                      fontSize: 23,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Mínimo ${_stockQuantity(supply.stockMinimo, supply.unidadMedida)}',
+                style: labelStyle,
+                textAlign: TextAlign.end,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _StockBar(reading: reading, level: level),
+        Text('Escala visual', style: labelStyle),
+        const SizedBox(height: 6),
+        Text(message, style: labelStyle.copyWith(color: level.colorEn(pal))),
+        if (change != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                Icon(
+                  change > 0 ? Icons.trending_up : Icons.trending_down,
+                  size: 16,
+                  color: pal.secundario(PurchasesScreen.muted),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '${change > 0 ? '+' : '−'}${_stockQuantity(change.abs(), supply.unidadMedida)} respecto al valor previo',
+                    style: labelStyle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -524,104 +634,110 @@ class _SupplyLevelBadge extends StatelessWidget {
   }
 }
 
-/// Barra de existencias; la raya vertical indica el stock mínimo.
-///
-/// Escala: de 0 al máximo si es mayor que el mínimo; si no (0 o sin definir),
-/// de 0 al doble del mínimo, con la raya en la mitad. El relleno no pasa del
-/// 100 %. Sin mínimo no hay raya.
+/// El relleno, la marca y las graduaciones comparten el mismo dominio.
 class _StockBar extends StatelessWidget {
-  const _StockBar({required this.supply, required this.level});
+  const _StockBar({required this.reading, required this.level});
 
-  final Insumo supply;
+  final _StockReading reading;
   final _SupplyLevel level;
 
-  static const double _anchoRaya = 3;
-
-  /// Sobresale 5 px arriba y abajo de la barra de 8.
-  static const double _altoRaya = 18;
-
-  /// Distancia del extremo del relleno al centro de la raya, para que se vea
-  /// de qué lado queda aunque el stock esté pegado al mínimo.
-  static const double _separacion = _anchoRaya / 2 + 2;
+  static const double _markWidth = 3;
 
   @override
   Widget build(BuildContext context) {
-    final stock = supply.stockActual;
-    final minimo = supply.stockMinimo;
-    final escala = supply.stockMaximo > minimo
-        ? supply.stockMaximo
-        : minimo * 2;
-    final proporcion = escala > 0
-        ? (stock / escala).clamp(0.0, 1.0)
-        : (stock > 0 ? 1.0 : 0.0);
-    final marca = minimo > 0 ? (minimo / escala).clamp(0.0, 1.0) : null;
-    final estado = switch (level) {
-      _SupplyLevel.empty => 'agotado',
-      _SupplyLevel.low => 'bajo el mínimo',
-      _SupplyLevel.ok => 'sobre el mínimo',
-      _SupplyLevel.over => 'sobre el máximo',
-    };
-    String conComa(double v) => _formatAmount(v).replaceAll('.', ',');
-    return Semantics(
-      container: true,
-      label: 'Stock ${conComa(stock)} de mínimo ${conComa(minimo)}: $estado',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          var relleno = width * proporcion;
-          if (marca != null && relleno > 0) {
-            // "Bajo mínimo" no alcanza la raya; por encima, la pasa.
-            final tope =
-                (width * marca +
-                        (supply.bajoMinimo ? -_separacion : _separacion))
-                    .clamp(0.0, width);
-            if (supply.bajoMinimo ? relleno > tope : relleno < tope) {
-              relleno = tope;
-            }
-          }
-          return SizedBox(
-            height: 12,
-            child: Stack(
-              // La raya sobresale sin agrandar la tarjeta.
-              clipBehavior: Clip.none,
-              alignment: Alignment.centerLeft,
-              children: [
-                Container(
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: context.pal.campo(Color(0xFFEFE9E8)),
-                    borderRadius: BorderRadius.circular(4),
+    final supply = reading.supply;
+    final limit = reading.limit;
+    final proportion = (supply.stockActual / limit).clamp(0.0, 1.0);
+    final mark = (supply.stockMinimo / limit).clamp(0.0, 1.0);
+    final pal = context.pal;
+    return Column(
+      children: [
+        Semantics(
+          container: true,
+          label:
+              'Stock ${_formatAmount(supply.stockActual)} de mínimo '
+              '${_formatAmount(supply.stockMinimo)}: ${level.description}',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return SizedBox(
+                height: 12,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Container(
+                      width: width,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: pal.campo(const Color(0xFFE7E5E5)),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    ValorAnimadoTarjeta(
+                      valor: width * proportion,
+                      builder: (context, actual) => Container(
+                        key: const ValueKey('relleno-stock'),
+                        width: (actual ?? 0.0).clamp(0.0, width),
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: level.colorEn(pal),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: width * mark - _markWidth / 2,
+                      top: -3,
+                      child: const _MinimumMark(ancho: _markWidth, alto: 18),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 5),
+        SizedBox(
+          height: 5,
+          child: Stack(
+            children: [
+              for (final alignment in [-1.0, -0.5, 0.0, 0.5, 1.0])
+                Align(
+                  alignment: Alignment(alignment, 0),
+                  child: Container(
+                    width: 1,
+                    color: pal.secundario(PurchasesScreen.muted),
                   ),
                 ),
-                ValorAnimadoTarjeta(
-                  valor: relleno,
-                  builder: (context, actual) => Container(
-                    key: const ValueKey('relleno-stock'),
-                    width: actual,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: level.colorEn(context.pal),
-                      borderRadius: BorderRadius.circular(4),
+            ],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          children: [
+            for (final (value, alignment) in [
+              (0.0, Alignment.centerLeft),
+              (limit / 2, Alignment.center),
+              (limit, Alignment.centerRight),
+            ])
+              Expanded(
+                child: Align(
+                  alignment: alignment,
+                  child: Text(
+                    _formatAmount(value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      color: pal.secundario(PurchasesScreen.muted),
+                      fontSize: 11,
                     ),
                   ),
                 ),
-                if (marca != null)
-                  Positioned(
-                    left: (width * marca - _anchoRaya / 2).clamp(
-                      0.0,
-                      width - _anchoRaya,
-                    ),
-                    top: (12 - _altoRaya) / 2,
-                    child: const _MinimumMark(
-                      ancho: _anchoRaya,
-                      alto: _altoRaya,
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -637,7 +753,7 @@ class _MinimumMark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: ancho,
     height: alto,
-    color: context.pal.texto(PurchasesScreen.ink),
+    color: context.pal.texto(Colors.black),
   );
 }
 
@@ -662,11 +778,13 @@ class _StockBarLegend extends StatelessWidget {
       children: [
         marca,
         const SizedBox(width: 5),
-        Text(
-          texto,
-          style: GoogleFonts.poppins(
-            color: pal.secundario(PurchasesScreen.muted),
-            fontSize: 11.5,
+        Flexible(
+          child: Text(
+            texto,
+            style: GoogleFonts.poppins(
+              color: pal.secundario(PurchasesScreen.muted),
+              fontSize: 11.5,
+            ),
           ),
         ),
       ],
@@ -677,8 +795,8 @@ class _StockBarLegend extends StatelessWidget {
       children: [
         item(const _MinimumMark(), 'Stock mínimo'),
         item(swatch(_SupplyLevel.ok.colorEn(pal)), 'Sobre el mínimo'),
-        item(swatch(_SupplyLevel.low.colorEn(pal)), 'Bajo el mínimo'),
-        item(swatch(pal.campo(Color(0xFFEFE9E8))), 'Agotado'),
+        item(swatch(_SupplyLevel.low.colorEn(pal)), 'En o bajo el mínimo'),
+        item(swatch(pal.campo(const Color(0xFFE7E5E5))), 'Agotado'),
       ],
     );
   }
@@ -688,17 +806,32 @@ Widget _suppliesBottomNavigation(BuildContext context) =>
     const ModuleBottomNav(selected: 1);
 
 String _formatAmount(double amount) {
-  if (amount == amount.roundToDouble()) {
-    return amount.toInt().toString();
-  }
-  return amount.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  if (!amount.isFinite) return '—';
+  final text = double.parse(amount.toStringAsPrecision(15)).toString();
+  return text.replaceFirst(RegExp(r'\.0(?=e|$)'), '').replaceAll('.', ',');
+}
+
+String _stockQuantity(double quantity, String rawUnit) {
+  final unit = switch (rawUnit.toLowerCase()) {
+    'l' || 'lt' || 'lts' || 'litro' || 'litros' => 'L',
+    'ml' || 'mililitro' || 'mililitros' => 'mL',
+    'kg' || 'kilo' || 'kilos' || 'kilogramo' || 'kilogramos' => 'kg',
+    'g' || 'gr' || 'gramo' || 'gramos' => 'g',
+    'paquete' || 'paquetes' => quantity == 1 ? 'paquete' : 'paquetes',
+    'und' ||
+    'un' ||
+    'unidad' ||
+    'unidades' => quantity == 1 ? 'unidad' : 'unidades',
+    _ => rawUnit,
+  };
+  return [_formatAmount(quantity), if (unit.isNotEmpty) unit].join(' ');
 }
 
 /// Detalle de solo lectura de un insumo.
 class _SupplyDetailScreen extends StatefulWidget {
-  const _SupplyDetailScreen({required this.supply});
+  const _SupplyDetailScreen({required this.reading});
 
-  final Insumo supply;
+  final _StockReading reading;
 
   @override
   State<_SupplyDetailScreen> createState() => _SupplyDetailScreenState();
@@ -706,7 +839,7 @@ class _SupplyDetailScreen extends StatefulWidget {
 
 class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
     with VistaTiempoReal<_SupplyDetailScreen> {
-  late Insumo _supply = widget.supply;
+  late _StockReading _reading = widget.reading;
   bool _loading = true;
   String? _error;
 
@@ -714,7 +847,11 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
   void initState() {
     super.initState();
     _refresh();
-    escucharCambios({'insumos'}, () => _refresh(silenciosa: true));
+    escucharCambios(
+      {'insumos'},
+      () => _refresh(silenciosa: true),
+      soloVisible: true,
+    );
   }
 
   /// Muestra primero los datos de la lista y los reemplaza con `GET /:id`.
@@ -726,10 +863,12 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
       });
     }
     try {
-      final fresh = await InsumosRepository.instance.obtener(widget.supply.id);
+      final fresh = await InsumosRepository.instance.obtener(
+        widget.reading.supply.id,
+      );
       if (!aceptarRecarga(silenciosa)) return;
       setState(() {
-        _supply = fresh;
+        _reading = _StockReading(fresh, _reading);
         _error = null;
         _loading = false;
       });
@@ -750,7 +889,7 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
   Widget build(BuildContext context) {
     final denegada = vistaDenegada;
     if (denegada != null) return denegada;
-    final s = _supply;
+    final s = _reading.supply;
     final level = _SupplyLevel.of(s);
     final unidad = s.unidadMedida;
     return Scaffold(
@@ -851,7 +990,7 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
                                 ),
                               ],
                               const SizedBox(height: 16),
-                              _StockBar(supply: s, level: level),
+                              _StockSummary(reading: _reading),
                               const SizedBox(height: 8),
                               const _StockBarLegend(),
                               const SizedBox(height: 4),
@@ -872,18 +1011,6 @@ class _SupplyDetailScreenState extends State<_SupplyDetailScreen>
                                   'Peso / medida',
                                   _formatAmount(s.pesoMedida!),
                                 ),
-                              _supplyDetailRow(
-                                'Stock actual',
-                                '${_formatAmount(s.stockActual)} $unidad',
-                              ),
-                              _supplyDetailRow(
-                                'Stock mínimo',
-                                '${_formatAmount(s.stockMinimo)} $unidad',
-                              ),
-                              _supplyDetailRow(
-                                'Stock máximo',
-                                '${_formatAmount(s.stockMaximo)} $unidad',
-                              ),
                               if (s.costoUnitario != null)
                                 _supplyDetailRow(
                                   'Costo unitario',

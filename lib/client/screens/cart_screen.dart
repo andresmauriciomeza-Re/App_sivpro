@@ -35,7 +35,6 @@ class _Carrito extends StatefulWidget {
 
 class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
   static const Color splashRojo = Color(0xE6C32828);
-  static const Color fondoClaro = Color(0xFFFCF7F5);
 
   /// Catálogo recién cargado para revisar el carrito; null si aún no llega.
   List<ProductoCatalogo>? _catalogo;
@@ -107,10 +106,14 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
     await _revisar();
     if (!mounted) return;
     setState(() => _abriendoPago = false);
-    if (_estados(CartService.instance).values.any((e) => e.bloquea)) return;
+    final cart = CartService.instance;
+    if (_estados(cart).values.any((e) => e.bloquea)) return;
+    final total = _subtotalesActuales(
+      cart,
+    ).values.fold(0, (suma, precio) => suma + precio);
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const PaymentMethodScreen()),
+      MaterialPageRoute(builder: (_) => PaymentMethodScreen(total: total)),
     );
   }
 
@@ -173,7 +176,7 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
         final cart = CartService.instance;
 
         return Scaffold(
-          backgroundColor: context.pal.fondo(fondoClaro),
+          backgroundColor: context.pal.fondoPanel,
           body: SafeArea(
             child: cart.estaVacio
                 ? _buildEmptyState(context)
@@ -335,14 +338,18 @@ class _CarritoState extends State<_Carrito> with VistaTiempoReal<_Carrito> {
     );
   }
 
-  Widget _buildItemsState(BuildContext context, CartService cart) {
+  Map<String, int> _subtotalesActuales(CartService cart) {
     final catalogo = {
       for (final p in _catalogo ?? const <ProductoCatalogo>[])
         if (p.id != null) p.id!: p,
     };
-    final subtotales = {
+    return {
       for (final item in cart.items) item.id: _subtotalActual(item, catalogo),
     };
+  }
+
+  Widget _buildItemsState(BuildContext context, CartService cart) {
+    final subtotales = _subtotalesActuales(cart);
     final totalMostrado = subtotales.values.fold(
       0,
       (total, precio) => total + precio,

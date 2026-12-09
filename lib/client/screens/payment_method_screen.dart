@@ -12,15 +12,19 @@ import '../services/comprobantes.dart';
 import '../services/horario_local.dart';
 import '../services/pedidos_repository.dart';
 import '../services/validacion_carrito.dart';
+import '../widgets/logo_metodo_pago.dart';
 import '../widgets/pago_transferencia.dart';
 import 'receipt_sent_screen.dart';
 import '../../shared/mensaje_app.dart';
 
 class PaymentMethodScreen extends StatelessWidget {
-  const PaymentMethodScreen({super.key});
+  const PaymentMethodScreen({super.key, this.total});
+
+  final int? total;
 
   @override
-  Widget build(BuildContext context) => const TemaCliente(child: _Pago());
+  Widget build(BuildContext context) =>
+      TemaCliente(child: _Pago(total: total ?? CartService.instance.total));
 }
 
 /// Pedido confirmado: lo que muestra "Comprobante enviado".
@@ -33,7 +37,9 @@ class _Confirmado {
 
 /// Cuerpo del pago, bajo [TemaCliente] para que `context.pal` vea su tema.
 class _Pago extends StatefulWidget {
-  const _Pago();
+  const _Pago({required this.total});
+
+  final int total;
 
   @override
   State<_Pago> createState() => _PagoState();
@@ -87,7 +93,7 @@ class _PagoState extends State<_Pago> {
           data: tema,
           child: _ModalTransferencia(
             metodoNombre: metodo,
-            total: CartService.instance.total,
+            total: widget.total,
             comprobante: _comprobante,
             hora: _hora,
             alCambiarComprobante: (comprobante) {
@@ -160,21 +166,25 @@ class _PagoState extends State<_Pago> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '${cart.totalArticulos} artículos',
-                          style: GoogleFonts.poppins(
-                            fontSize: 13,
-                            color: pal.secundario(Colors.black54),
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).pop(),
+                        Flexible(
                           child: Text(
-                            'Ver detalles',
+                            '${cart.totalArticulos} artículos',
                             style: GoogleFonts.poppins(
                               fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: pal.texto(Colors.black87),
+                              color: pal.secundario(Colors.black54),
+                            ),
+                          ),
+                        ),
+                        Flexible(
+                          child: GestureDetector(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Text(
+                              'Ver detalles',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: pal.texto(Colors.black87),
+                              ),
                             ),
                           ),
                         ),
@@ -184,19 +194,23 @@ class _PagoState extends State<_Pago> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Total a pagar',
-                          style: GoogleFonts.poppins(
-                            fontSize: 13,
-                            color: pal.texto(Colors.black87),
+                        Flexible(
+                          child: Text(
+                            'Total a pagar',
+                            style: GoogleFonts.poppins(
+                              fontSize: 13,
+                              color: pal.texto(Colors.black87),
+                            ),
                           ),
                         ),
-                        Text(
-                          formatCop(cart.total),
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: pal.texto(Colors.black87),
+                        Flexible(
+                          child: Text(
+                            formatCop(widget.total),
+                            style: GoogleFonts.poppins(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: pal.texto(Colors.black87),
+                            ),
                           ),
                         ),
                       ],
@@ -235,17 +249,11 @@ class _PagoState extends State<_Pago> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: Colors.black,
+                          color: const Color(0xFFECE7F5),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
-                          'N',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        child: const LogoMetodoPago(metodo: 'Nequi'),
                       ),
                     ),
                   if (CuentasPago.habilitados.length == 2)
@@ -263,11 +271,7 @@ class _PagoState extends State<_Pago> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.account_balance,
-                          color: Colors.black,
-                          size: 18,
-                        ),
+                        child: const LogoMetodoPago(metodo: 'Bancolombia'),
                       ),
                     ),
                 ],
@@ -644,7 +648,10 @@ class _ModalTransferenciaState extends State<_ModalTransferencia> {
             ),
             const SizedBox(height: 18),
 
-            TarjetaCuentaDestino(metodo: widget.metodoNombre),
+            TarjetaCuentaDestino(
+              metodo: widget.metodoNombre,
+              importe: widget.total,
+            ),
 
             const SizedBox(height: 22),
             _buildHora(),

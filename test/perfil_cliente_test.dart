@@ -23,7 +23,6 @@ import 'package:sivpro_app/client/widgets/bottom_nav.dart';
 import 'package:sivpro_app/shared/mensaje_app.dart';
 import 'package:sivpro_app/shared/modo_oscuro_controller.dart';
 import 'package:sivpro_app/shared/tarjeta_cuenta_google.dart';
-import 'package:sivpro_app/shared/tarjeta_modo_oscuro.dart';
 import 'package:sivpro_app/theme/app_theme.dart';
 import 'package:sivpro_app/theme/paleta_app.dart';
 
@@ -40,14 +39,15 @@ Future<void> _montar(
   double ancho = 420,
   double letra = 1,
   SessionManager? gestor,
+  ThemeData? tema,
 }) async {
-  tester.view.physicalSize = Size(ancho, _capturasGoogle ? 900 : 1400);
+  tester.view.physicalSize = Size(ancho, _capturasGoogle ? 940 : 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       // Tema de la app para el cliente: claro (ver temaOscuroActivo).
-      theme: AppTheme.claro,
+      theme: tema ?? AppTheme.claro,
       navigatorKey: gestor?.navigatorKey,
       scaffoldMessengerKey: gestor?.messengerKey,
       builder: (context, child) => MediaQuery(
@@ -104,6 +104,7 @@ Future<void> _fuenteCapturas() async {
       ('500', normal),
       ('600', gruesa),
       ('700', gruesa),
+      ('800', gruesa),
     ]) {
       final fuente = FontLoader('${familia}_$variante')
         ..addFont(Future.value(datos));
@@ -124,8 +125,9 @@ Future<void> _abrirDialogoGoogle(
   WidgetTester tester, {
   bool desvincular = false,
 }) async {
-  final accion = find.text(
-    desvincular ? 'Desvincular cuenta' : 'Vincular cuenta de Google',
+  final accion = find.widgetWithText(
+    TextButton,
+    desvincular ? 'Desvincular' : 'Vincular',
   );
   await tester.ensureVisible(accion);
   await tester.tap(accion);
@@ -203,6 +205,118 @@ void main() {
     await ModoOscuroController.instance.cambiar(false);
   });
 
+  for (final (rol, pantalla) in [
+    ('Cliente', const ProfileScreen()),
+    ('Administrador', const personal.ProfileScreen()),
+    ('Empleado', const personal.ProfileScreen()),
+  ]) {
+    testWidgets('presenta el perfil de $rol a 320 dp con letra al 130 %', (
+      tester,
+    ) async {
+      backend.loginComo(rol);
+      final esCliente = rol == 'Cliente';
+      const nombre = 'Ana Carolina Valentina Pérez de la Santa Cruz';
+      backend.rutas['GET /auth/me'] = (_) => respuesta({
+        'usuario': {...usuarioJson(rol: rol), if (!esCliente) 'nombre': nombre},
+      });
+      await AuthService.instance.login('ana@correo.com', 'Clave1234');
+      await _montar(
+        tester,
+        pantalla,
+        ancho: 320,
+        letra: 1.3,
+        tema: rol == 'Empleado' ? AppTheme.oscuro : AppTheme.claro,
+      );
+      expect(find.text(rol), findsOneWidget);
+      expect(find.text('Datos personales'), findsOneWidget);
+      expect(find.text('Preferencias y seguridad'), findsOneWidget);
+      if (esCliente) {
+        expect(find.text('¡Hola, Ana!'), findsOneWidget);
+        expect(find.text('Datos de contacto'), findsOneWidget);
+        expect(find.text('•••• 4050'), findsOneWidget);
+        expect(find.text('1020304050'), findsNothing);
+        expect(find.text('300 ••• •567'), findsOneWidget);
+        expect(find.text('3001234567'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byTooltip('Solo lectura'), findsNWidgets(2));
+      }
+      if (!esCliente) {
+        expect(find.text(nombre), findsNWidgets(2));
+        expect(find.byTooltip('Solo lectura'), findsNWidgets(3));
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(personal.ModuleBottomNav), findsOneWidget);
+        expect(find.byType(AppBottomNav), findsNothing);
+        expect(
+          _brillo(tester, personal.ProfileScreen),
+          rol == 'Empleado' ? Brightness.dark : Brightness.light,
+        );
+      }
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+      final campos = tester.widgetList<TextField>(find.byType(TextField));
+      expect(campos.where((campo) => campo.enabled == false), isEmpty);
+      expect(campos.where((campo) => campo.enabled == true), hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (ancho, letra) in [(320.0, 1.5), (412.0, 1.0), (600.0, 1.0)]) {
+    testWidgets('perfil Cliente adapta datos largos a $ancho dp', (
+      tester,
+    ) async {
+      const nombre = 'Alejandriana Esperanza Sacramento de la Santa Cruz';
+      const correo = 'alejandriana.esperanza.sacramento@ejemplo.co';
+      backend.rutas['GET /auth/me'] = (_) => respuesta({
+        'usuario': {...usuarioJson(), 'nombre': nombre, 'correo': correo},
+      });
+      await ModoOscuroController.instance.cambiar(ancho == 320);
+      await _montar(tester, const ProfileScreen(), ancho: ancho, letra: letra);
+
+      expect(find.text('¡Hola, Alejandriana!'), findsOneWidget);
+      expect(find.text(nombre), findsOneWidget);
+      expect(find.text(correo), findsOneWidget);
+      final tipo = tester.getTopLeft(find.text('Tipo de documento'));
+      final numero = tester.getTopLeft(find.text('N.º de documento'));
+      if (ancho == 320) {
+        expect(numero.dx, tipo.dx);
+        expect(numero.dy, greaterThan(tipo.dy));
+      } else {
+        expect(numero.dx, greaterThan(tipo.dx));
+        expect(numero.dy, closeTo(tipo.dy, 0.1));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (accion, destino) in [
+    ('Volver al menú', MenuScreen),
+    ('Cerrar sesión', LoginScreen),
+  ]) {
+    testWidgets('perfil Cliente ejecuta $accion', (tester) async {
+      backend.rutas['GET /productos'] = (_) => respuesta(<Object>[]);
+      await _montar(tester, const ProfileScreen());
+      final cerrar = find.widgetWithText(OutlinedButton, 'Cerrar sesión');
+      final menu = find.widgetWithText(OutlinedButton, 'Volver al menú');
+      expect(tester.getSize(cerrar), tester.getSize(menu));
+      expect(
+        tester.getTopLeft(menu).dy,
+        greaterThan(tester.getTopLeft(cerrar).dy),
+      );
+      final boton = find.widgetWithText(OutlinedButton, accion);
+      await tester.ensureVisible(boton);
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(destino), findsOneWidget);
+      expect(find.byType(ProfileScreen), findsNothing);
+      expect(AuthService.instance.isAuthenticated, destino == MenuScreen);
+      expect(
+        await TokenStorage.instance.read(),
+        destino == MenuScreen ? isNotNull : isNull,
+      );
+    });
+  }
+
   testWidgets('el aviso de perfil espera hasta que termine la edición', (
     tester,
   ) async {
@@ -236,7 +350,7 @@ void main() {
   testWidgets('la tarjeta "Modo oscuro" alterna y guarda la preferencia; el '
       'perfil y su barra pasan a oscuro', (tester) async {
     await _montar(tester, const ProfileScreen());
-    expect(find.byType(TarjetaModoOscuro), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsOneWidget);
     expect(find.text('Desactivado'), findsOneWidget);
     expect(_brillo(tester, ProfileScreen), Brightness.light);
     expect(_fondoBarra(tester), Colors.white);
@@ -341,10 +455,10 @@ void main() {
       expect(AuthService.instance.usuario?.googleVinculado, isTrue);
     });
 
-    for (final (rol, pantalla, indice) in [
-      ('Cliente', ProfileScreen(), 0),
-      ('Administrador', personal.ProfileScreen(), 3),
-      ('Empleado', personal.ProfileScreen(), 3),
+    for (final (rol, pantalla) in [
+      ('Cliente', ProfileScreen()),
+      ('Administrador', personal.ProfileScreen()),
+      ('Empleado', personal.ProfileScreen()),
     ]) {
       testWidgets('$rol verifica el correo y cierra sesión tras el 204', (
         tester,
@@ -371,10 +485,12 @@ void main() {
         await _montar(tester, pantalla);
         await tester.tap(find.text('Editar'));
         await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byType(TextField).at(indice),
-          'Ana.Nueva+1@Correo.CO',
+        final correo = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.keyboardType == TextInputType.emailAddress,
         );
+        await tester.enterText(correo, 'Ana.Nueva+1@Correo.CO');
         await tester.tap(find.text('Guardar'));
         await tester.pumpAndSettle();
         await tester.enterText(_campoContrasenaGoogle(), 'Clave1234');
@@ -438,6 +554,34 @@ void main() {
     }
   });
 
+  testWidgets('el contacto del personal conserva la verificación de correo', (
+    tester,
+  ) async {
+    const rol = 'Administrador';
+    backend.loginComo(rol);
+    final usuario = usuarioJson(rol: rol);
+    backend.rutas['GET /auth/me'] = (_) => respuesta(usuario);
+    backend.rutas['PUT /auth/perfil'] = (_) =>
+        respuesta({...usuario, 'telefono': '3109876543'});
+    await AuthService.instance.login('ana@correo.com', 'Clave1234');
+    await _montar(tester, const personal.ProfileScreen());
+
+    await _guardar(tester, correo: 'nuevo@correo.com', telefono: '3109876543');
+    await tester.pumpAndSettle();
+    expect(find.text('Cambiar correo electrónico'), findsOneWidget);
+    expect(backend.cuerpo(backend.a('PUT /auth/perfil').single), {
+      'telefono': '3109876543',
+    });
+    expect(backend.a('POST /auth/perfil/correo/solicitar'), isEmpty);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ana@correo.com'), findsOneWidget);
+    expect(find.text('3109876543'), findsOneWidget);
+    expect(find.byTooltip('Solo lectura'), findsNWidgets(3));
+    expect(find.byType(TextField), findsNothing);
+  });
+
   group('cuenta de Google en el perfil', () {
     late AuthService auth;
     const perfiles = [
@@ -480,7 +624,7 @@ void main() {
       simularGoogle(habilitado: false);
       await _montar(tester, const ProfileScreen());
       expect(find.text('Cuenta de Google'), findsNothing);
-      expect(find.text('Vincular cuenta de Google'), findsNothing);
+      expect(find.text('Vincular'), findsNothing);
     });
 
     for (final (rol, pantalla, estado, etiqueta, accion) in [
@@ -489,14 +633,14 @@ void main() {
         const ProfileScreen() as Widget,
         false,
         'No vinculada',
-        'Vincular cuenta de Google',
+        'Vincular',
       ),
       (
         'Administrador',
         const personal.ProfileScreen(),
         true,
         'Vinculada',
-        'Desvincular cuenta',
+        'Desvincular',
       ),
       (
         'Empleado',
@@ -522,11 +666,7 @@ void main() {
         expect(find.text('Cuenta de Google'), findsOneWidget);
         expect(find.text(etiqueta), findsOneWidget);
         expect(find.text(accion), findsOneWidget);
-        for (final otra in [
-          'Vincular cuenta de Google',
-          'Desvincular cuenta',
-          'Actualizar perfil',
-        ]) {
+        for (final otra in ['Vincular', 'Desvincular', 'Actualizar perfil']) {
           if (otra != accion) expect(find.text(otra), findsNothing);
         }
         if (estado == true) {
@@ -539,10 +679,14 @@ void main() {
           );
         }
         expect(tester.takeException(), isNull);
-        if (_capturasGoogle) {
-          await tester.ensureVisible(find.text(accion));
+        if (_capturasGoogle && rol == 'Cliente') {
+          perfilGoogle(true);
+          await auth.refrescarPerfil();
           await tester.pumpAndSettle();
-          await _capturarPerfil(tester, rol.toLowerCase());
+          await _capturarPerfil(tester, 'perfil-cliente-claro');
+          await ModoOscuroController.instance.cambiar(true);
+          await tester.pumpAndSettle();
+          await _capturarPerfil(tester, 'perfil-cliente-oscuro');
         }
         if (estado == null) {
           perfilGoogle(false, rol: rol);
@@ -550,7 +694,7 @@ void main() {
           await tester.tap(find.text(accion));
           await tester.pumpAndSettle();
           expect(find.text('No vinculada'), findsOneWidget);
-          expect(find.text('Vincular cuenta de Google'), findsOneWidget);
+          expect(find.text('Vincular'), findsOneWidget);
           expect(backend.a('GET /auth/me'), hasLength(2));
         }
       });
@@ -568,7 +712,7 @@ void main() {
       await tester.tap(actualizar);
       await tester.pumpAndSettle();
       expect(find.text('No vinculada'), findsOneWidget);
-      expect(find.text('Vincular cuenta de Google'), findsOneWidget);
+      expect(find.text('Vincular'), findsOneWidget);
       expect(backend.a('GET /auth/me'), hasLength(2));
       expect(backend.a('POST /auth/google/vincular'), isEmpty);
       expect(tester.takeException(), isNull);
@@ -671,14 +815,14 @@ void main() {
       );
       expect(find.textContaining('Diagnóstico interno'), findsNothing);
       expect(find.text('Estado no disponible'), findsOneWidget);
-      expect(find.text('Vincular cuenta de Google'), findsNothing);
+      expect(find.text('Vincular'), findsNothing);
       expect(auth.isAuthenticated, isTrue);
 
       // El bloqueo sigue vigente si se sale del perfil y se abre otra vez.
       await tester.pumpWidget(const SizedBox.shrink());
       await _montar(tester, const ProfileScreen());
       expect(find.textContaining('Diagnóstico interno'), findsNothing);
-      expect(find.text('Vincular cuenta de Google'), findsNothing);
+      expect(find.text('Vincular'), findsNothing);
       perfilGoogle(true);
       final actualizar = find.text('Actualizar perfil');
       await tester.ensureVisible(actualizar);

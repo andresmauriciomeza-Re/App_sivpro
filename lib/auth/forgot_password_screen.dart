@@ -29,9 +29,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   void _showMessage(String message, [TipoMensaje tipo = TipoMensaje.error]) {
-    ScaffoldMessenger.of(
-      context,
-    ).mostrarMensaje(message, tipo: tipo, sobreBarraPanel: false);
+    ScaffoldMessenger.of(context).mostrarMensaje(
+      message,
+      tipo: tipo,
+      sobreBarraPanel: false,
+      fondoSuave: true,
+    );
   }
 
   Future<void> _onEnviarCodigo() async {
@@ -52,7 +55,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         correo,
       );
       if (!mounted) return;
-      _showMessage(mensaje, TipoMensaje.informacion);
+      _showMessage(mensaje, TipoMensaje.exito);
       Navigator.of(
         context,
       ).push(heroFadeRoute(VerifyCodeScreen(email: correo)));
