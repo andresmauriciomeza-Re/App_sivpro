@@ -11,6 +11,7 @@ import 'shared/gama_dispositivo.dart';
 import 'shared/low_stock_notification_service.dart';
 import 'shared/modo_oscuro_controller.dart';
 import 'shared/pending_sales_service.dart';
+import 'shared/push_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/tema_panel.dart';
 
@@ -28,6 +29,7 @@ Future<void> main() async {
   PendingSalesService.instance.start();
   ClientNotificationService.instance.start();
   NotificacionesLocal.instance.start();
+  PushNotificationService.instance.start();
   ModoOscuroController.instance.cargar();
   GamaDispositivo.cargar();
   AppTheme.precargar();
